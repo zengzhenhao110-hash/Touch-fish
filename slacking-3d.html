@@ -1,0 +1,4108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>打工人摸鱼大作战 3D — 抽象微缩工位版</title>
+<style>
+  :root {
+    --glass-bg: rgba(16, 22, 34, 0.62);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.08);
+    --mint: #4dff9e;
+    --mint-dark: #16a34a;
+    --gold: #ffd166;
+    --danger: #ff4757;
+    --danger-glow: rgba(255, 71, 87, 0.55);
+    --text: #f3f6fc;
+    --muted: #9aa7bd;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #141923;
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    touch-action: none;
+  }
+
+  #stage-wrap {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    transition: filter 0.35s ease;
+  }
+
+  #stage-wrap.madness-invert {
+    filter: invert(0.88) hue-rotate(165deg) saturate(1.45);
+  }
+
+  #stage-wrap.madness-psyche {
+    filter: hue-rotate(115deg) contrast(1.18) saturate(1.55);
+  }
+
+  #webgl-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+
+  /* 老板预警红色边缘光晕（独立于 stage-wrap，永远不被画面发疯滤镜反转或削弱） */
+  #danger-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 12;
+    opacity: 0;
+    transition: opacity 0.12s linear;
+    background: radial-gradient(circle at 50% 45%, transparent 45%, rgba(255, 32, 54, 0.55) 100%);
+    box-shadow: inset 0 0 65px rgba(255, 30, 50, 0.72);
+  }
+
+  /* 弹幕层 */
+  #danmaku-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 15;
+  }
+
+  .danmaku-item {
+    position: absolute;
+    left: 100%;
+    white-space: nowrap;
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 2px #000;
+    will-change: transform;
+    animation: danmakuFly linear forwards;
+  }
+
+  @keyframes danmakuFly {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-100vw - 120%)); }
+  }
+
+  /* 飘字反馈 */
+  #float-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 18;
+    overflow: hidden;
+  }
+
+  .float-tip {
+    position: absolute;
+    font-weight: 800;
+    font-size: 18px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+    animation: floatUp 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    white-space: nowrap;
+  }
+
+  @keyframes floatUp {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(0.75); }
+    18% { opacity: 1; transform: translate(-50%, -6px) scale(1.1); }
+    100% { opacity: 0; transform: translate(-50%, -62px) scale(0.92); }
+  }
+
+  /* 通用毛玻璃卡片 */
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36), inset 0 1px 0 var(--glass-highlight);
+  }
+
+  /* ================= HUD ================= */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    transition: opacity 0.25s ease;
+  }
+
+  #hud.hidden {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .hud-card {
+    border-radius: 16px;
+    padding: 10px 14px;
+    pointer-events: auto;
+  }
+
+  .hud-left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 170px;
+  }
+
+  .level-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--mint);
+    letter-spacing: 0.4px;
+  }
+
+  .salary-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .salary-val {
+    font-size: 24px;
+    font-weight: 900;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 10px rgba(255, 209, 102, 0.35);
+  }
+
+  .salary-target {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .fish-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #ffe5a3;
+    opacity: 0.92;
+  }
+
+  .hud-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .clock-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding: 8px 14px;
+    border-radius: 16px;
+    min-width: 102px;
+  }
+
+  .clock-time {
+    font-size: 22px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 1px;
+    color: #fff;
+  }
+
+  .clock-time.lying {
+    color: #ff6b81;
+    animation: glitchJitter 0.16s infinite;
+  }
+
+  .clock-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--text);
+    font-size: 19px;
+    cursor: pointer;
+    pointer-events: auto;
+    display: grid;
+    place-items: center;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+
+  .icon-btn:hover { background: rgba(34, 46, 68, 0.78); }
+  .icon-btn:active { transform: scale(0.92); }
+
+  /* 顶部居中警告横幅（老板逼近 / 操作反转 / 发疯提示） */
+  #alert-stack {
+    position: fixed;
+    top: max(76px, calc(env(safe-area-inset-top) + 64px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(92vw, 480px);
+    pointer-events: none;
+  }
+
+  .alert-banner {
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    text-align: center;
+    display: none;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+  }
+
+  .alert-banner.show { display: inline-flex; align-items: center; gap: 8px; }
+
+  #boss-alert {
+    background: linear-gradient(135deg, rgba(220, 28, 52, 0.94), rgba(158, 14, 34, 0.94));
+    border: 2px solid #ff9aa6;
+    color: #fff;
+    animation: pulseDanger 0.42s ease-in-out infinite alternate;
+  }
+
+  #reverse-alert {
+    background: linear-gradient(135deg, rgba(255, 82, 0, 0.95), rgba(210, 16, 82, 0.95));
+    border: 2px solid #ffe082;
+    color: #fff;
+    font-size: 15px;
+    animation: pulseDanger 0.35s ease-in-out infinite alternate;
+  }
+
+  #madness-alert {
+    background: rgba(102, 45, 210, 0.88);
+    border: 1px solid rgba(212, 178, 255, 0.65);
+    color: #f6ecff;
+    font-size: 13px;
+  }
+
+  @keyframes pulseDanger {
+    from { transform: scale(1); box-shadow: 0 0 14px rgba(255, 71, 87, 0.55); }
+    to { transform: scale(1.045); box-shadow: 0 0 28px rgba(255, 71, 87, 0.95); }
+  }
+
+  @keyframes glitchJitter {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-2px, 1px); }
+    50% { transform: translate(2px, -1px); }
+    75% { transform: translate(-1px, -1px); }
+    100% { transform: translate(1px, 1px); }
+  }
+
+  /* 底部双条 + Q弹主按钮 */
+  .hud-bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: min(94vw, 520px);
+    margin: 0 auto;
+  }
+
+  .bars-panel {
+    width: 100%;
+    border-radius: 16px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 74px 1fr 44px;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .bar-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .bar-track {
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.08s linear;
+  }
+
+  #banwei-fill {
+    background: linear-gradient(90deg, #5eead4, #4ade80 55%, #a3e635 80%, #22c55e 100%);
+    box-shadow: 0 0 12px rgba(74, 222, 128, 0.55);
+  }
+
+  #suspicion-fill {
+    background: linear-gradient(90deg, #fbbf24, #fb7185 55%, #ff2e4c 100%);
+    box-shadow: 0 0 12px rgba(255, 46, 76, 0.65);
+  }
+
+  .bar-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+
+  .action-btn-slot {
+    position: relative;
+    width: 100%;
+    height: 68px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #action-btn {
+    pointer-events: auto;
+    position: relative;
+    min-width: 248px;
+    height: 62px;
+    padding: 0 28px;
+    border-radius: 999px;
+    border: 2px solid rgba(255, 255, 255, 0.28);
+    background: linear-gradient(135deg, rgba(46, 62, 92, 0.88), rgba(24, 33, 52, 0.92));
+    color: #fff;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.8px;
+    cursor: pointer;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.2);
+    transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  #action-btn.slacking {
+    transform: scale(0.93, 1.07);
+    background: linear-gradient(135deg, #10b981, #059669);
+    border-color: #86efac;
+    box-shadow: 0 6px 26px rgba(16, 185, 129, 0.58), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  #action-btn.reversed {
+    border-color: #fda4af;
+    box-shadow: 0 8px 26px rgba(255, 71, 87, 0.45);
+  }
+
+  #action-btn .btn-sub {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.82;
+    display: block;
+    line-height: 1.1;
+  }
+
+  /* 按钮长腿逃跑特效 */
+  #action-btn .leg {
+    display: none;
+    position: absolute;
+    bottom: -14px;
+    width: 6px;
+    height: 16px;
+    background: #ffd166;
+    border-radius: 4px;
+    transform-origin: top center;
+  }
+  #action-btn .leg.left { left: 32%; }
+  #action-btn .leg.right { right: 32%; }
+  #action-btn.running .leg { display: block; }
+  #action-btn.running .leg.left { animation: legRunA 0.18s infinite alternate; }
+  #action-btn.running .leg.right { animation: legRunB 0.18s infinite alternate; }
+
+  @keyframes legRunA {
+    from { transform: rotate(-34deg); }
+    to { transform: rotate(34deg); }
+  }
+  @keyframes legRunB {
+    from { transform: rotate(34deg); }
+    to { transform: rotate(-34deg); }
+  }
+
+  .control-hint {
+    font-size: 11px;
+    color: rgba(235, 242, 255, 0.72);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  }
+
+  /* ================= 假弹窗层 ================= */
+  #fake-popup-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 35;
+  }
+
+  .fake-popup {
+    position: absolute;
+    pointer-events: auto;
+    width: min(86vw, 310px);
+    border-radius: 14px;
+    background: rgba(245, 247, 252, 0.96);
+    color: #1c2434;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.5);
+    overflow: hidden;
+    animation: popBounce 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  @keyframes popBounce {
+    from { transform: scale(0.55) rotate(-4deg); opacity: 0; }
+    to { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .fake-popup-bar {
+    background: linear-gradient(90deg, #1d4ed8, #3b82f6);
+    color: #fff;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .fake-popup.danger-bar .fake-popup-bar {
+    background: linear-gradient(90deg, #dc2626, #ef4444);
+  }
+
+  .fake-popup-body {
+    padding: 14px 14px 12px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .fake-progress {
+    margin-top: 8px;
+    height: 10px;
+    background: #dbe3f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .fake-progress > i {
+    display: block;
+    height: 100%;
+    width: 99%;
+    background: linear-gradient(90deg, #22c55e, #84cc16);
+  }
+
+  .fake-popup-actions {
+    padding: 0 14px 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .fake-close-btn {
+    border: none;
+    border-radius: 9px;
+    padding: 7px 14px;
+    background: #16a34a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(22, 163, 74, 0.35);
+  }
+
+  .fake-close-btn:active { transform: scale(0.94); }
+
+  /* ================= 覆盖菜单 / 弹窗 ================= */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: radial-gradient(circle at 50% 40%, rgba(12, 18, 30, 0.22), rgba(8, 12, 22, 0.72));
+    transition: opacity 0.25s ease;
+  }
+
+  .overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  .modal-card {
+    width: min(94vw, 440px);
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 24px;
+    padding: 24px 22px;
+    text-align: center;
+  }
+
+  /* 开始菜单更通透，把精致的实时3D微缩办公室作为活背景 */
+  #menu-overlay {
+    background: linear-gradient(180deg, rgba(10, 15, 25, 0.42) 0%, rgba(10, 15, 25, 0.14) 50%, rgba(10, 15, 25, 0.62) 100%);
+    align-items: flex-end;
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
+  .menu-hero {
+    position: fixed;
+    top: max(22px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    width: min(92vw, 520px);
+    pointer-events: none;
+  }
+
+  .hero-tag {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(77, 255, 158, 0.16);
+    border: 1px solid rgba(77, 255, 158, 0.45);
+    color: var(--mint);
+    font-size: 12px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+
+  .hero-title {
+    font-size: clamp(28px, 6vw, 42px);
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1.15;
+    background: linear-gradient(135deg, #ffffff 10%, #d8ffe9 55%, #ffd166 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.65));
+  }
+
+  .hero-sub {
+    margin-top: 6px;
+    font-size: 13px;
+    color: rgba(238, 245, 255, 0.86);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  }
+
+  .menu-dock {
+    width: min(92vw, 420px);
+    border-radius: 24px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 14px;
+    padding: 13px 18px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    color: #fff;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(0.95); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #22c55e, #0ea5e9);
+    box-shadow: 0 10px 24px rgba(16, 185, 129, 0.36);
+    font-size: 17px;
+  }
+
+  .btn-gold {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    box-shadow: 0 8px 20px rgba(245, 158, 11, 0.32);
+  }
+
+  .btn-ghost {
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .modal-title {
+    font-size: 22px;
+    font-weight: 900;
+    margin-bottom: 6px;
+  }
+
+  .modal-desc {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+
+  /* 选关网格 */
+  .level-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+    text-align: left;
+  }
+
+  .level-item {
+    border-radius: 14px;
+    padding: 11px 12px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .level-item:hover { background: rgba(255, 255, 255, 0.14); transform: translateY(-2px); }
+  .level-item.selected { border-color: var(--mint); background: rgba(77, 255, 158, 0.14); }
+  .level-item.locked { opacity: 0.45; cursor: not-allowed; }
+  .level-item .lv-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--mint); }
+  .level-item .lv-name { font-size: 13px; font-weight: 800; margin: 4px 0 3px; color: #fff; }
+  .level-item .lv-meta { font-size: 11px; color: var(--muted); }
+  .level-item .lv-stars { color: var(--gold); letter-spacing: 1px; }
+
+  /* 排行榜 */
+  .rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 14px;
+    text-align: left;
+  }
+
+  .rank-row {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.07);
+    font-size: 13px;
+  }
+
+  .rank-row.is-player {
+    background: rgba(77, 255, 158, 0.18);
+    border: 1px solid rgba(77, 255, 158, 0.5);
+  }
+
+  .rank-num { font-weight: 900; color: var(--gold); text-align: center; }
+  .rank-name { font-weight: 700; }
+  .rank-tag { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .rank-score { font-weight: 900; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+  .nick-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .nick-input {
+    flex: 1;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(0, 0, 0, 0.28);
+    color: #fff;
+    padding: 8px 12px;
+    font-size: 13px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  /* 结算卡片 */
+  .result-stars {
+    font-size: 32px;
+    letter-spacing: 6px;
+    margin: 6px 0;
+    color: var(--gold);
+    text-shadow: 0 0 18px rgba(255, 209, 102, 0.55);
+  }
+
+  .result-title-pill {
+    display: inline-block;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(255, 209, 102, 0.16);
+    border: 1px solid rgba(255, 209, 102, 0.45);
+    color: #ffe28a;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 12px;
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stat-box {
+    border-radius: 12px;
+    padding: 10px 6px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .stat-box .sv { font-size: 18px; font-weight: 900; color: #fff; }
+  .stat-box .sk { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .poster-preview-wrap {
+    margin: 10px 0 14px;
+    display: flex;
+    justify-content: center;
+  }
+
+  #poster-img {
+    width: min(100%, 270px);
+    height: auto;
+    border-radius: 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  #loading-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: #141923;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--mint);
+    transition: opacity 0.35s ease;
+  }
+
+  #loading-mask.hidden {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  @media (max-width: 520px) {
+    .hud-left { min-width: 142px; padding: 8px 11px; }
+    .salary-val { font-size: 20px; }
+    .clock-time { font-size: 18px; }
+    .icon-btn { width: 38px; height: 38px; font-size: 16px; }
+    #action-btn { min-width: 215px; height: 56px; font-size: 16px; }
+    .level-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loading-mask">
+  <div style="font-size:36px;">🐟</div>
+  <div id="loading-text">正在搭建微缩3D工位...</div>
+</div>
+
+<!-- 3D 画布容器（发疯滤镜仅作用于此容器） -->
+<div id="stage-wrap">
+  <canvas id="webgl-canvas"></canvas>
+</div>
+
+<!-- 永远清晰的老板红色预警边缘 -->
+<div id="danger-vignette"></div>
+
+<!-- 弹幕层 & 飘字层 -->
+<div id="danmaku-layer"></div>
+<div id="float-layer"></div>
+
+<!-- 顶部警告横幅栈 -->
+<div id="alert-stack">
+  <div id="boss-alert" class="alert-banner">⚠️ 老板逼近！立刻松手装忙！</div>
+  <div id="reverse-alert" class="alert-banner">🔀 操作反转！按住=装忙 / 松手=摸鱼 (8.0s)</div>
+  <div id="madness-alert" class="alert-banner">🌀 办公室开始抽象发疯...</div>
+</div>
+
+<!-- 游戏内毛玻璃 HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="hud-card glass hud-left">
+      <div class="level-badge" id="hud-level">第1关 · 周一·淡淡的死感</div>
+      <div class="salary-row">
+        <span class="salary-val" id="hud-salary">¥0</span>
+        <span class="salary-target" id="hud-target">/ 目标 ¥320</span>
+      </div>
+      <div class="fish-pill">🐟 小鱼干 <b id="hud-fish">0</b> · <span id="hud-combo">x1.0</span></div>
+    </div>
+
+    <div class="hud-right">
+      <div class="clock-box glass">
+        <div class="clock-time" id="hud-clock">09:00</div>
+        <div class="clock-sub" id="hud-clock-sub">距离下班 9h</div>
+      </div>
+      <button class="icon-btn" id="btn-mute" title="开关音效" aria-label="开关音效">🔊</button>
+      <button class="icon-btn" id="btn-pause" title="暂停" aria-label="暂停">⏸</button>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="bars-panel glass">
+      <div class="bar-row">
+        <div class="bar-label">🧪 班味值</div>
+        <div class="bar-track"><div class="bar-fill" id="banwei-fill"></div></div>
+        <div class="bar-num" id="banwei-num">0%</div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">👁️ 怀疑值</div>
+        <div class="bar-track"><div class="bar-fill" id="suspicion-fill"></div></div>
+        <div class="bar-num" id="suspicion-num">0%</div>
+      </div>
+    </div>
+
+    <div class="action-btn-slot">
+      <button id="action-btn" type="button">
+        <span id="action-icon">💻</span>
+        <span>
+          <span id="action-text">按住摸鱼 · 松手装忙</span>
+          <span class="btn-sub" id="action-sub">正在疯狂敲击 Excel</span>
+        </span>
+        <span class="leg left"></span>
+        <span class="leg right"></span>
+      </button>
+    </div>
+    <div class="control-hint">PC：长按鼠标左键 / 空格键摸鱼 · 手机：长按屏幕任意处摸鱼</div>
+  </div>
+</div>
+
+<!-- 假弹窗容器 -->
+<div id="fake-popup-layer"></div>
+
+<!-- 主菜单（实时3D场景作活背景） -->
+<div id="menu-overlay" class="overlay">
+  <div class="menu-hero">
+    <div class="hero-tag">3D 盲盒微缩工位 · 游戏疯了版</div>
+    <h1 class="hero-title">打工人摸鱼大作战</h1>
+    <div class="hero-sub">长按伸手摸咸鱼吐金鱼干 · 老板巡逻速切 Excel · 撑到 18:00 追工牌下班</div>
+  </div>
+  <div class="menu-dock glass">
+    <button class="btn btn-primary" id="btn-start">🐟 开始摸鱼（第<span id="menu-cur-lv">1</span>关）</button>
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="btn-levels">📅 选择关卡 (6)</button>
+      <button class="btn btn-ghost" id="btn-rank">🏆 摸鱼排行榜</button>
+    </div>
+  </div>
+</div>
+
+<!-- 选关弹窗 -->
+<div id="levels-overlay" class="overlay hidden">
+  <div class="modal-card glass">
+    <div class="modal-title">📅 选择打工日（6关递进）</div>
+    <div class="modal-desc">从周一的淡淡死感到周末加班地狱，老板形态与发疯频率逐级升级</div>
+    <div class="level-grid" id="level-grid"></div>
+    <button class="btn btn-ghost" style="width:100%;" id="btn-levels-close">返回主界面</button>
+  </div>
+</div>
+
+<!-- 排行榜弹窗 -->
+<div id="rank-overlay" class="overlay hidden">
+  <div class="modal-card glass">
+    <div class="modal-title">🏆 办公室摸鱼榜</div>
+    <div class="modal-desc">本地记录最高单局摸鱼工资，挑战老吴本吴与卷王陀螺</div>
+    <div class="nick-row">
+      <input class="nick-input" id="nick-input" maxlength="10" placeholder="你的工位花名（如：摸鱼吗喽）">
+      <button class="btn btn-ghost" style="padding:8px 14px;font-size:13px;" id="btn-save-nick">保存</button>
+    </div>
+    <div class="rank-list" id="rank-list"></div>
+    <button class="btn btn-ghost" style="width:100%;" id="btn-rank-close">返回</button>
+  </div>
+</div>
+
+<!-- 暂停弹窗 -->
+<div id="pause-overlay" class="overlay hidden">
+  <div class="modal-card glass">
+    <div class="modal-title">⏸ 带薪暂离</div>
+    <div class="modal-desc">去茶水间倒杯冰美式？时间已为你冻结。</div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <button class="btn btn-primary" id="btn-resume">继续摸鱼</button>
+      <button class="btn btn-ghost" id="btn-restart-pause">重新本关</button>
+      <button class="btn btn-ghost" id="btn-quit-menu">返回主菜单</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结算弹窗 -->
+<div id="result-overlay" class="overlay hidden">
+  <div class="modal-card glass">
+    <div class="modal-title" id="result-heading">🎉 18:00 准点下班！</div>
+    <div class="result-stars" id="result-stars">★★★</div>
+    <div class="result-title-pill" id="result-title-pill">称号：摸鱼大宗师</div>
+    <div class="modal-desc" id="result-quote">工牌长腿跑了，我也跟着跑了，明天再说！</div>
+    <div class="stats-grid">
+      <div class="stat-box"><div class="sv" id="res-salary">¥0</div><div class="sk">摸鱼工资</div></div>
+      <div class="stat-box"><div class="sv" id="res-fish">0</div><div class="sk">吐出小鱼干</div></div>
+      <div class="stat-box"><div class="sv" id="res-banwei">0%</div><div class="sk">峰值班味</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:9px;">
+      <button class="btn btn-primary" id="btn-next-level">🚀 挑战下一关</button>
+      <button class="btn btn-gold" id="btn-make-poster">🖼️ 生成 750×1000 战绩海报</button>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="btn-retry">🔄 再摸一局</button>
+        <button class="btn btn-ghost" id="btn-res-menu">🏠 主菜单</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 海报预览与下载弹窗 -->
+<div id="poster-overlay" class="overlay hidden">
+  <div class="modal-card glass">
+    <div class="modal-title">🖼️ 摸鱼战绩海报</div>
+    <div class="modal-desc">已截取当前 3D 实时名场面，长按或点击按钮保存分享</div>
+    <div class="poster-preview-wrap">
+      <img id="poster-img" alt="战绩海报预览">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-gold" id="btn-download-poster">⬇️ 下载 PNG</button>
+      <button class="btn btn-ghost" id="btn-close-poster">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== 1. Three.js 多源可靠加载器 ====================
+(function loadThreeWithFallback() {
+  const CDNS = [
+    'https://unpkg.com/three@0.160.0/build/three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js'
+  ];
+  let idx = 0;
+  function tryNext() {
+    if (window.THREE) {
+      window.__startSlackingGame && window.__startSlackingGame();
+      return;
+    }
+    if (idx >= CDNS.length) {
+      const el = document.getElementById('loading-text');
+      if (el) el.textContent = 'Three.js CDN 加载失败，请检查网络后刷新重试';
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = CDNS[idx++];
+    s.async = false;
+    s.onload = () => {
+      if (window.THREE) window.__startSlackingGame && window.__startSlackingGame();
+      else tryNext();
+    };
+    s.onerror = tryNext;
+    document.head.appendChild(s);
+  }
+  tryNext();
+})();
+</script>
+<script>
+// ==================== 2. 核心配置与关卡数据 ====================
+const STORAGE_KEY = 'slacking_3d_save_v1';
+
+// 可微调核心玩法与视觉参数（后续想改手感/难度直接调这里）
+const CONFIG = {
+  // 灯光与渲染
+  exposure: 1.08,
+  fogBaseDensity: 0.021,
+  fogMaxDensity: 0.056,
+  // 数值平衡
+  baseSalaryRate: 13.5,      // 基础摸鱼工资 ¥/秒
+  fishInterval: 0.42,        // 每吐一条小鱼干间隔(秒)
+  banweiRiseBusy: 6.4,       // 装忙时班味上升/秒
+  banweiDropSlack: 11.5,     // 摸鱼时班味下降/秒
+  suspicionRiseCaught: 46,   // 被老板红光抓包怀疑上升/秒
+  suspicionRiseNear: 12,     // 老板巡逻靠近时摸鱼怀疑上升/秒
+  suspicionDropBusy: 14.5,   // 装忙时怀疑下降/秒
+  suspicionPopupTick: 4.8,   // 未关假弹窗怀疑上升/秒
+  popupReward: 20,           // 关闭假弹窗精神损失费 ¥
+  maxFishPile: 46,           // 桌角堆叠最大 3D 金色小鱼干数量
+  reverseDuration: 8.0,      // 操作反转持续秒数
+  perspectiveDuration: 6.0   // 老板互换视角持续秒数
+};
+
+const LEVELS = [
+  {
+    id: 1, name: '周一·淡淡的死感', duration: 75, target: 320,
+    bossForm: 0, bossSpeed: 1.25, inspectInterval: [8.5, 12.5], warnTime: 2.35, inspectHold: 2.8,
+    madnessInterval: [14, 20], madnessPool: ['danmaku', 'tilt', 'popup', 'chair'],
+    pieInterval: 11, badgeRunChance: 0.25
+  },
+  {
+    id: 2, name: '周二·需求又改了', duration: 80, target: 480,
+    bossForm: 0, bossSpeed: 1.48, inspectInterval: [7.2, 11.0], warnTime: 2.1, inspectHold: 3.0,
+    madnessInterval: [11, 16], madnessPool: ['danmaku', 'tilt', 'popup', 'lyingClock', 'chair'],
+    pieInterval: 8.5, badgeRunChance: 0.35
+  },
+  {
+    id: 3, name: '周三·小周末幻觉', duration: 85, target: 640,
+    bossForm: 1, bossSpeed: 1.65, inspectInterval: [6.4, 9.8], warnTime: 1.9, inspectHold: 3.1,
+    madnessInterval: [9.5, 14], madnessPool: ['danmaku', 'tilt', 'fov', 'reverse', 'popup', 'lyingClock'],
+    pieInterval: 8.0, badgeRunChance: 0.45
+  },
+  {
+    id: 4, name: '周四·疯狂星期四', duration: 90, target: 820,
+    bossForm: 1, bossSpeed: 1.85, inspectInterval: [5.6, 8.8], warnTime: 1.72, inspectHold: 3.2,
+    madnessInterval: [8.2, 12.5], madnessPool: ['danmaku', 'invert', 'reverse', 'clone', 'popup', 'lyingClock', 'swapCam'],
+    pieInterval: 7.2, badgeRunChance: 0.55
+  },
+  {
+    id: 5, name: '周五·心已放假', duration: 95, target: 1020,
+    bossForm: 2, bossSpeed: 2.05, inspectInterval: [5.0, 8.0], warnTime: 1.58, inspectHold: 3.3,
+    madnessInterval: [7.2, 11.2], madnessPool: ['danmaku', 'flip180', 'invert', 'reverse', 'clone', 'popup', 'runBtn', 'swapCam'],
+    pieInterval: 6.5, badgeRunChance: 0.7
+  },
+  {
+    id: 6, name: '周末·加班地狱', duration: 100, target: 1280,
+    bossForm: 3, bossSpeed: 2.25, inspectInterval: [4.5, 7.4], warnTime: 1.45, inspectHold: 3.4,
+    madnessInterval: [6.2, 9.8], madnessPool: ['danmaku', 'flip180', 'invert', 'fov', 'reverse', 'clone', 'popup', 'runBtn', 'swapCam', 'lyingClock', 'chair'],
+    pieInterval: 5.5, badgeRunChance: 0.85
+  }
+];
+
+const NPC_LEADERBOARD = [
+  { name: '老吴本吴', tag: '终极画饼王', score: 1280 },
+  { name: '卷王陀螺', tag: '浮空旋转中', score: 1050 },
+  { name: '卡皮巴拉', tag: '情绪稳定神', score: 960 },
+  { name: '哈基米', tag: '工位预警猫', score: 888 },
+  { name: '行政大姐', tag: '茶水间霸主', score: 720 },
+  { name: '实习生小王', tag: '带薪学摸鱼', score: 520 },
+  { name: '抽屉咸鱼王', tag: '嘴吐金鱼干', score: 390 }
+];
+
+const DANMAKU_TEXTS = [
+  '老吴——', '那个那个那个', '退退退', '啊啊啊啊',
+  '对齐一下颗粒度', '赋能抓手闭环', '哈基米哈气了！',
+  '摸鱼才是第一生产力', '救命我的工牌长腿跑了', '这大饼好圆好烫',
+  '班味浓得呛眼睛', '正在加载周一 99%', '不要回头看后面！', '快切 Excel！！'
+];
+
+const PPT_SLIDES = [
+  ['赋能 · 抓手', '打通底层逻辑闭环'],
+  ['对齐颗粒度', '形成组合拳新范式'],
+  ['降本增效', 'Q4 冲刺 200% OKR'],
+  ['立体化破局', '打造差异化护城河'],
+  ['复盘与沉淀', '周五晚八点对齐会']
+];
+
+const FAKE_POPUPS = [
+  { title: '💬 钉钉消息 · 老板', body: '在吗？方便现在拉个小会对齐一下颗粒度吗？', btn: '装死关闭 (+¥20)', danger: false },
+  { title: '⏳ 系统提示', body: '正在加载周一… 99%（永远加载不完）', btn: '强行终止 (+¥20)', progress: true, danger: false },
+  { title: '📢 人事通知', body: '恭喜！你已被优化毕业！（骗你的，继续干活）', btn: '气笑了 (+¥20)', danger: true },
+  { title: '📊 Excel 自动恢复', body: '您的《最终版_绝不改了_v19.xlsx》差点没保存！', btn: '假装很忙 (+¥20)', danger: false },
+  { title: '🥧 老板发来一张大饼', body: '年底全员双倍年终奖（前提是公司上市）', btn: '退回大饼 (+¥20)', danger: false }
+];
+</script>
+<script>
+// ==================== 3. Web Audio 原生程序化魔性音效 ====================
+const SoundFX = (() => {
+  let ctx = null;
+  let muted = false;
+  let noiseBuf = null;
+
+  function ensure() {
+    if (muted) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      // 预生成 1 秒白噪音缓存，用于哈基米哈气与机械键盘声
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  function tone(type, f1, f2, dur, vol, delay = 0) {
+    const c = ensure();
+    if (!c) return;
+    const now = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f1, now);
+    if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  return {
+    unlock() { ensure(); },
+    setMuted(m) { muted = m; },
+    isMuted() { return muted; },
+
+    // 摸咸鱼噗叽声
+    playSquish() {
+      const base = 240 + Math.random() * 80;
+      tone('sine', base, base * 1.85, 0.09, 0.12);
+      tone('triangle', base * 1.4, base * 0.72, 0.11, 0.07, 0.03);
+    },
+
+    // 金色小鱼干掉落叮当声
+    playFishDrop() {
+      const notes = [880, 1046.5, 1174.6, 1318.5, 1568];
+      const f = notes[Math.floor(Math.random() * notes.length)];
+      tone('triangle', f, f * 1.03, 0.12, 0.1);
+      tone('sine', f * 1.5, f * 1.52, 0.14, 0.055, 0.025);
+    },
+
+    // 机械键盘清脆敲击声
+    playKeyTap() {
+      const c = ensure();
+      if (!c || !noiseBuf) return;
+      const now = c.currentTime;
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2600 + Math.random() * 1400;
+      bp.Q.value = 3.2;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(c.destination);
+      src.start(now, Math.random() * 0.6, 0.032);
+    },
+
+    // 哈基米炸毛哈气白噪音
+    playHajimiHiss() {
+      const c = ensure();
+      if (!c || !noiseBuf) return;
+      const now = c.currentTime;
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(3400, now);
+      hp.frequency.exponentialRampToValueAtTime(5200, now + 0.24);
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      src.connect(hp);
+      hp.connect(gain);
+      gain.connect(c.destination);
+      src.start(now, 0, 0.3);
+      tone('sawtooth', 720, 480, 0.14, 0.045);
+    },
+
+    // 老吴魔性怪叫（画饼 / 假弹窗）
+    playLaoWuVoice() {
+      const c = ensure();
+      if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      const filter = c.createBiquadFilter();
+      const gain = c.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.linearRampToValueAtTime(340, now + 0.11);
+      osc.frequency.linearRampToValueAtTime(155, now + 0.28);
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(900, now);
+      filter.frequency.linearRampToValueAtTime(1750, now + 0.12);
+      filter.Q.value = 4.2;
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.33);
+    },
+
+    // 老板红光预警警报
+    playBossAlert() {
+      tone('sawtooth', 520, 780, 0.14, 0.09, 0);
+      tone('sawtooth', 520, 820, 0.16, 0.09, 0.17);
+    },
+
+    // 空间发疯/抽象事件音效
+    playMadnessGlitch() {
+      tone('square', 640, 180, 0.18, 0.08, 0);
+      tone('sawtooth', 220, 880, 0.2, 0.07, 0.08);
+      tone('triangle', 920, 260, 0.22, 0.07, 0.16);
+    },
+
+    // 关弹窗领取 +¥20
+    playPopupReward() {
+      tone('triangle', 659.25, 659.25, 0.09, 0.12, 0);
+      tone('triangle', 987.77, 987.77, 0.16, 0.13, 0.08);
+      tone('sine', 1318.5, 1318.5, 0.2, 0.1, 0.16);
+    },
+
+    // 被优化成二维码失败音效
+    playGameOverQR() {
+      tone('sawtooth', 440, 290, 0.22, 0.12, 0);
+      tone('sawtooth', 330, 180, 0.28, 0.12, 0.2);
+      tone('square', 1480, 1480, 0.11, 0.12, 0.5); // 扫码枪 "滴!"
+    },
+
+    // 18:00 下班胜利音效
+    playVictory() {
+      const seq = [523.25, 659.25, 783.99, 1046.5];
+      seq.forEach((f, i) => {
+        tone('triangle', f, f * 1.01, 0.26, 0.13, i * 0.1);
+      });
+      tone('sine', 1318.5, 1318.5, 0.45, 0.1, 0.42);
+    }
+  };
+})();
+
+// ==================== 4. 程序化几何体 & 动态 Canvas 贴图工厂 ====================
+function createRoundedBoxGeometry(w, h, d, r = 0.08, curveSegs = 4) {
+  const rr = Math.min(r, w * 0.45, h * 0.45, d * 0.45);
+  const bw = w - rr * 2;
+  const bh = h - rr * 2;
+  const shape = new THREE.Shape();
+  const x = -bw / 2;
+  const y = -bh / 2;
+  shape.moveTo(x, y + rr);
+  shape.lineTo(x, y + bh - rr);
+  shape.quadraticCurveTo(x, y + bh, x + rr, y + bh);
+  shape.lineTo(x + bw - rr, y + bh);
+  shape.quadraticCurveTo(x + bw, y + bh, x + bw, y + bh - rr);
+  shape.lineTo(x + bw, y + rr);
+  shape.quadraticCurveTo(x + bw, y, x + bw - rr, y);
+  shape.lineTo(x + rr, y);
+  shape.quadraticCurveTo(x, y, x, y + rr);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, d - rr * 2),
+    bevelEnabled: true,
+    bevelSegments: curveSegs,
+    steps: 1,
+    bevelSize: rr,
+    bevelThickness: rr,
+    curveSegments: curveSegs
+  });
+  geo.center();
+  return geo;
+}
+
+function makeCanvasTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  drawFn(ctx, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeatX > 1 || repeatY > 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  tex.needsUpdate = true;
+  return { canvas: c, ctx, tex };
+}
+
+function createOfficeFloorTexture() {
+  return makeCanvasTex(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#39414f';
+    ctx.fillRect(0, 0, w, h);
+    const step = 64;
+    for (let y = 0; y < h; y += step) {
+      for (let x = 0; x < w; x += step) {
+        const checker = ((x / step) + (y / step)) % 2 === 0;
+        const delta = Math.floor((Math.random() - 0.5) * 10);
+        const r = (checker ? 62 : 54) + delta;
+        const g = (checker ? 69 : 61) + delta;
+        const b = (checker ? 82 : 74) + delta;
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(x + 2, y + 2, step - 4, step - 4);
+      }
+    }
+    // 细微磨砂噪点，杜绝廉价塑料光板感
+    for (let i = 0; i < 2400; i++) {
+      const a = Math.random() * 0.055;
+      ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+  }, 3, 3).tex;
+}
+
+function createWoodTexture() {
+  return makeCanvasTex(512, 256, (ctx, w, h) => {
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#c89664');
+    grad.addColorStop(0.5, '#ba8553');
+    grad.addColorStop(1, '#ab7646');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 65; i++) {
+      const y = (i / 65) * h;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(92,52,22,0.14)' : 'rgba(255,224,185,0.08)';
+      ctx.lineWidth = 1 + Math.random() * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= w; x += 32) {
+        ctx.lineTo(x, y + Math.sin(x * 0.015 + i) * 3.5);
+      }
+      ctx.stroke();
+    }
+  }).tex;
+}
+
+function createWallPosterTexture() {
+  return makeCanvasTex(256, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#f8f2e4';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c83434';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#c83434';
+    ctx.fillRect(26, 30, w - 52, 54);
+    ctx.fillStyle = '#fff9eb';
+    ctx.font = 'bold 28px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('奋斗者之家', w / 2, 67);
+    ctx.fillStyle = '#232836';
+    ctx.font = '900 44px "Microsoft YaHei", sans-serif';
+    ctx.fillText('996 福报', w / 2, 152);
+    ctx.fillStyle = '#5a6375';
+    ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+    ctx.fillText('今日 OKR：200%', w / 2, 204);
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(36, 232, w - 72, 18);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+    ctx.fillText('严禁摸鱼 · 抓到优化', w / 2, 286);
+  }).tex;
+}
+
+function createKeyboardTexture() {
+  return makeCanvasTex(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#212633';
+    ctx.fillRect(0, 0, w, h);
+    const cols = 13, rows = 5;
+    const kw = (w - 20) / cols;
+    const kh = (h - 18) / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const hue = (c * 22 + r * 28) % 360;
+        ctx.fillStyle = (r === 4 && c > 3 && c < 9) ? '#3a4257' : '#2d3446';
+        ctx.fillRect(10 + c * kw + 2, 9 + r * kh + 2, kw - 4, kh - 4);
+        ctx.strokeStyle = `hsla(${hue}, 85%, 65%, 0.72)`;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(10 + c * kw + 2.5, 9 + r * kh + 2.5, kw - 5, kh - 5);
+      }
+    }
+  }).tex;
+}
+
+function createQRTexture(caption = '已优化 · 扫码领N+1') {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const size = 21;
+    const pad = 22;
+    const cell = (w - pad * 2) / size;
+    const drawFinder = (gx, gy) => {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(pad + gx * cell, pad + gy * cell, cell * 7, cell * 7);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(pad + (gx + 1) * cell, pad + (gy + 1) * cell, cell * 5, cell * 5);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(pad + (gx + 2) * cell, pad + (gy + 2) * cell, cell * 3, cell * 3);
+    };
+    drawFinder(0, 0);
+    drawFinder(size - 7, 0);
+    drawFinder(0, size - 7);
+    ctx.fillStyle = '#111827';
+    let seed = 9527;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const inFinder = (x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8);
+        if (inFinder) continue;
+        if (rand() > 0.48) {
+          ctx.fillRect(pad + x * cell, pad + y * cell, Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+    }
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(0, h - 28, w, 28);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(caption, w / 2, h - 9);
+  }).tex;
+}
+
+function createPieTexture(label = '年底分红') {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    const g = ctx.createRadialGradient(w / 2, h / 2, 16, w / 2, h / 2, w / 2);
+    g.addColorStop(0, '#ffe394');
+    g.addColorStop(0.75, '#f2ae3d');
+    g.addColorStop(1, '#b86b14');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // 烙饼焦斑
+    ctx.fillStyle = 'rgba(130, 62, 10, 0.35)';
+    for (let i = 0; i < 24; i++) {
+      ctx.beginPath();
+      ctx.arc(Math.random() * w, Math.random() * h, 4 + Math.random() * 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 104, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#7c1d12';
+    ctx.font = '900 44px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, w / 2, h / 2);
+  }).tex;
+}
+
+function createBossFaceTexture() {
+  return makeCanvasTex(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#f1c29b';
+    ctx.fillRect(0, 0, w, h);
+    // 严肃粗眉
+    ctx.fillStyle = '#1f232e';
+    ctx.save(); ctx.translate(78, 92); ctx.rotate(0.24); ctx.fillRect(-32, -8, 64, 14); ctx.restore();
+    ctx.save(); ctx.translate(178, 92); ctx.rotate(-0.24); ctx.fillRect(-32, -8, 64, 14); ctx.restore();
+    // 眼镜框 + 犀利眼神
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(42, 102, 72, 46);
+    ctx.strokeRect(142, 102, 72, 46);
+    ctx.beginPath(); ctx.moveTo(114, 122); ctx.lineTo(142, 122); ctx.stroke();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.arc(82, 125, 10, 0, Math.PI * 2); ctx.arc(174, 125, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(85, 121, 3, 0, Math.PI * 2); ctx.arc(177, 121, 3, 0, Math.PI * 2); ctx.fill();
+    // 严肃下撇嘴
+    ctx.strokeStyle = '#7f2d2d';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(88, 198);
+    ctx.quadraticCurveTo(128, 174, 168, 198);
+    ctx.stroke();
+  }).tex;
+}
+
+function createMondayBannerTexture() {
+  return makeCanvasTex(256, 160, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#181826');
+    g.addColorStop(1, '#31102a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 84px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('周 一', w / 2, h / 2 - 4);
+    ctx.fillStyle = '#f87171';
+    ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+    ctx.fillText('⚡ 9:00 全体早会 ⚡', w / 2, h - 22);
+  }).tex;
+}
+
+function createBadgeTexture() {
+  return makeCanvasTex(160, 220, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(0, 0, w, 46);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('工 牌 STAFF', w / 2, 30);
+    // 头像框
+    ctx.fillStyle = '#dbeafe';
+    ctx.fillRect(36, 62, 88, 82);
+    ctx.fillStyle = '#6b4226';
+    ctx.fillRect(54, 112, 52, 32);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(48, 72, 64, 44);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(54, 78, 52, 32);
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '900 22px "Microsoft YaHei", sans-serif';
+    ctx.fillText('打工人', w / 2, 174);
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText('NO.9527', w / 2, 200);
+  }).tex;
+}
+
+function createCatFaceTexture(angry = false) {
+  return makeCanvasTex(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f59e42';
+    ctx.fillRect(0, 0, w, h);
+    // 橘猫额头条纹
+    ctx.fillStyle = '#c2641a';
+    ctx.fillRect(58, 0, 12, 26);
+    ctx.fillRect(38, 0, 9, 20);
+    ctx.fillRect(81, 0, 9, 20);
+    // 脸颊白毛
+    ctx.fillStyle = '#fff3e0';
+    ctx.beginPath();
+    ctx.ellipse(w / 2, 92, 44, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (!angry) {
+      // 乖巧圆眼
+      ctx.fillStyle = '#1e1b18';
+      ctx.beginPath(); ctx.arc(40, 58, 10, 0, Math.PI * 2); ctx.arc(88, 58, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(43, 54, 3.5, 0, Math.PI * 2); ctx.arc(91, 54, 3.5, 0, Math.PI * 2); ctx.fill();
+      // 小猫嘴 :3
+      ctx.strokeStyle = '#5c3317';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(56, 86, 8, 0, Math.PI);
+      ctx.arc(72, 86, 8, 0, Math.PI);
+      ctx.stroke();
+    } else {
+      // 炸毛哈气凶眼
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.moveTo(22, 42); ctx.lineTo(56, 56); ctx.lineTo(30, 68); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(106, 42); ctx.lineTo(72, 56); ctx.lineTo(98, 68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.fillRect(37, 48, 5, 16);
+      ctx.fillRect(86, 48, 5, 16);
+      // 哈气张嘴+尖牙
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.ellipse(64, 94, 22, 16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(49, 82); ctx.lineTo(54, 96); ctx.lineTo(59, 82); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(69, 82); ctx.lineTo(74, 96); ctx.lineTo(79, 82); ctx.fill();
+    }
+    // 粉鼻子
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath(); ctx.moveTo(58, 74); ctx.lineTo(70, 74); ctx.lineTo(64, 82); ctx.closePath(); ctx.fill();
+  }).tex;
+}
+
+// 动态显示器头画面控制器（摸鱼波浪猫 / 密集 Excel / 蓝屏警报 / 班味过载）
+function createMonitorScreenController() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  let lastDraw = 0;
+
+  function draw(mode, t, banwei) {
+    // 限制贴图重绘频率 ~18fps，省 GPU 上传开销且复古 CRT 感十足
+    if (t - lastDraw < 0.055) return;
+    lastDraw = t;
+    const w = c.width, h = c.height;
+
+    if (mode === 'warning') {
+      const flash = Math.floor(t * 10) % 2 === 0;
+      ctx.fillStyle = flash ? '#0d47a1' : '#8b0000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = flash ? '#ff5252' : '#fde047';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 48px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(':(', 24, 62);
+      ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
+      ctx.fillText(flash ? 'BOSS_DETECTED_0x996' : '!! 老吴就在身后 !!', 24, 108);
+      ctx.font = '14px monospace';
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillText('STOP: SLACKING_CRITICAL', 24, 140);
+      ctx.fillText('请立刻切换至 Excel 界面', 24, 166);
+    } else if (mode === 'slacking') {
+      // 摸鱼态：绿色赛博波浪 + 像素猫 + 🐟
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#052e23');
+      g.addColorStop(1, '#0d5c3e');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      // 双层绿色波浪
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let x = 0; x <= w; x += 8) {
+          const y = 112 + layer * 16 + Math.sin(x * 0.045 + t * (4 + layer * 1.5)) * 12;
+          ctx.lineTo(x, y);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fillStyle = layer === 0 ? 'rgba(77,255,158,0.28)' : 'rgba(52,211,153,0.45)';
+        ctx.fill();
+      }
+      // 像素风猫 meme (左)
+      const bob = Math.sin(t * 7) * 5;
+      const cx = 74, cy = 78 + bob;
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(cx - 24, cy - 18, 48, 36);
+      ctx.fillRect(cx - 24, cy - 28, 12, 12);
+      ctx.fillRect(cx + 12, cy - 28, 12, 12);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(cx - 14, cy - 6, 8, 8);
+      ctx.fillRect(cx + 6, cy - 6, 8, 8);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(cx - 4, cy + 4, 8, 5);
+      // 跳跃像素鱼 (右)
+      const fy = 78 - bob;
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.ellipse(182, fy, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(208, fy); ctx.lineTo(226, fy - 14); ctx.lineTo(226, fy + 14); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(166, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath(); ctx.arc(165, fy - 3, 2.5, 0, Math.PI * 2); ctx.fill();
+      // 底部字样
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🐟 带薪摸鱼中 ~', w / 2, 170);
+    } else {
+      // 装忙态：逼真密集 Excel 表格（高班味泛毒绿）
+      ctx.fillStyle = banwei > 75 ? '#e4f7e7' : '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#107c41';
+      ctx.fillRect(0, 0, w, 26);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('Excel - Q4报表_终极版v9.xlsx', 8, 17);
+      // 表头
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 26, w, 18);
+      const cols = [0, 26, 76, 126, 176, 226, 256];
+      const headers = ['', 'A', 'B', 'C', 'D', 'E'];
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < cols.length - 1; i++) {
+        ctx.strokeRect(cols[i], 26, cols[i + 1] - cols[i], h - 26);
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(headers[i], cols[i] + 18, 39);
+      }
+      const activeRow = Math.floor(t * 7) % 8;
+      const activeCol = 1 + (Math.floor(t * 5) % 4);
+      for (let r = 0; r < 8; r++) {
+        const y = 44 + r * 18;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px monospace';
+        ctx.fillText(String(r + 1), 8, y + 13);
+        ctx.fillStyle = '#0f172a';
+        for (let col = 1; col <= 4; col++) {
+          const val = ((r * 37 + col * 19 + (r === activeRow ? Math.floor(t * 9) : 0)) % 98) + 1;
+          ctx.fillText(col === 4 ? `${val}%` : `${val * 12}`, cols[col] + 6, y + 13);
+        }
+      }
+      // 绿框跳动选中单元格
+      ctx.strokeStyle = '#16a34a';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(cols[activeCol] + 1, 44 + activeRow * 18 + 1, 48, 16);
+      if (banwei > 70) {
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+        ctx.fillRect(0, 0, w, h);
+      }
+    }
+
+    // 轻微 CRT 扫描线增强微缩屏幕质感
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+    tex.needsUpdate = true;
+  }
+
+  draw('busy', 0, 0);
+  return { tex, draw };
+}
+
+// PPT 巨人动态幻灯片贴图控制器
+function createPPTScreenController() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 320;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  let lastIdx = -1;
+
+  function draw(idx) {
+    if (idx === lastIdx) return;
+    lastIdx = idx;
+    const [title, sub] = PPT_SLIDES[idx % PPT_SLIDES.length];
+    const g = ctx.createLinearGradient(0, 0, 256, 320);
+    g.addColorStop(0, '#0f172a');
+    g.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 320);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(0, 0, 256, 16);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`SLIDE 0${(idx % PPT_SLIDES.length) + 1} / OKR`, 18, 48);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 34px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, 128, 132);
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+    ctx.fillText(sub, 128, 178);
+    // 装饰性增长柱状图
+    const bars = [42, 68, 95, 130];
+    bars.forEach((bh, i) => {
+      ctx.fillStyle = i === 3 ? '#f43f5e' : '#38bdf8';
+      ctx.fillRect(36 + i * 50, 294 - bh * 0.65, 30, bh * 0.65);
+    });
+    tex.needsUpdate = true;
+  }
+
+  draw(0);
+  return { tex, draw };
+}
+</script>
+<script>
+// ==================== 5. 3D 微缩场景与程序化实体工厂 ====================
+function createOfficeWorld(canvas) {
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+  // 渲染器：ACES 色调映射 + PCFSoftShadowMap + 限制 DPR 防发烫
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = CONFIG.exposure;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const baseBgColor = new THREE.Color(0x1c2330);
+  const toxicBgColor = new THREE.Color(0x163822);
+  scene.background = baseBgColor.clone();
+  scene.fog = new THREE.FogExp2(baseBgColor.getHex(), CONFIG.fogBaseDensity);
+
+  // 等距/3/4 俯斜微缩玩具镜头
+  const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 80);
+  const camBasePos = new THREE.Vector3(6.4, 6.7, 7.8);
+  const camBaseLook = new THREE.Vector3(-0.15, 1.15, -0.2);
+  camera.position.copy(camBasePos);
+  camera.lookAt(camBaseLook);
+
+  // ---------- 三点布光 + 办公室台灯局部暖光 ----------
+  const hemiLight = new THREE.HemisphereLight(0xc2dbff, 0x3b2f28, 0.95);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.25);
+  keyLight.position.set(6.5, 11.5, 7.0);
+  keyLight.castShadow = true;
+  const shadowRes = isMobile ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowRes, shadowRes);
+  keyLight.shadow.camera.near = 2;
+  keyLight.shadow.camera.far = 28;
+  keyLight.shadow.camera.left = -6.8;
+  keyLight.shadow.camera.right = 6.8;
+  keyLight.shadow.camera.top = 6.8;
+  keyLight.shadow.camera.bottom = -6.8;
+  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.normalBias = 0.025;
+  scene.add(keyLight);
+
+  // 冷色轮廓光（勾勒盲盒手办边缘质感）
+  const rimLight = new THREE.DirectionalLight(0x6ca8ff, 0.95);
+  rimLight.position.set(-7.5, 5.5, -6.5);
+  scene.add(rimLight);
+
+  // 工位局部暖色台灯 PointLight（深夜打工人电影感）
+  const lampLight = new THREE.PointLight(0xffb463, 7.8, 8.5, 1.45);
+  lampLight.position.set(-1.35, 2.55, 0.25);
+  scene.add(lampLight);
+
+  // 显示器屏幕动态反射光
+  const screenGlowLight = new THREE.PointLight(0x7dd3fc, 2.0, 4.2, 1.6);
+  screenGlowLight.position.set(0.0, 1.8, 0.95);
+  scene.add(screenGlowLight);
+
+  // 共享复用材质库（低内存、统一盲盒磨砂/半哑光质感）
+  const MATS = {
+    metal: new THREE.MeshStandardMaterial({ color: 0x3b4354, roughness: 0.22, metalness: 0.82 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.18, metalness: 0.88 }),
+    wood: new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.72, metalness: 0.02 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0x323b4c, roughness: 0.82, metalness: 0.04 }),
+    wallTrim: new THREE.MeshStandardMaterial({ color: 0x242b38, roughness: 0.55, metalness: 0.15 }),
+    plasticCream: new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.3, metalness: 0.04 }),
+    monkeyBrown: new THREE.MeshStandardMaterial({ color: 0x7c4a2b, roughness: 0.62, metalness: 0.02 }),
+    monkeyLight: new THREE.MeshStandardMaterial({ color: 0xc99768, roughness: 0.65, metalness: 0.02 }),
+    tieRed: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45, metalness: 0.05 }),
+    goldFish: new THREE.MeshStandardMaterial({
+      color: 0xffc83d, emissive: 0x78350f, emissiveIntensity: 0.28, roughness: 0.22, metalness: 0.68
+    }),
+    saltedFish: new THREE.MeshStandardMaterial({
+      color: 0x8ec5e8, roughness: 0.15, metalness: 0.32
+    }),
+    finGreen: new THREE.MeshStandardMaterial({
+      color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.85, roughness: 0.28, metalness: 0.1
+    }),
+    suitDark: new THREE.MeshStandardMaterial({ color: 0x1e2536, roughness: 0.58, metalness: 0.08 }),
+    whiteShirt: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 }),
+    catOrange: new THREE.MeshStandardMaterial({ color: 0xf59e42, roughness: 0.62 }),
+    catCream: new THREE.MeshStandardMaterial({ color: 0xfff3e0, roughness: 0.68 })
+  };
+
+  // ---------- 1. 悬浮圆角微缩办公室底座（Diorama） ----------
+  const diorama = new THREE.Group();
+  scene.add(diorama);
+
+  // 底座厚实托盘
+  const plinth = new THREE.Mesh(
+    createRoundedBoxGeometry(9.6, 0.56, 8.6, 0.26, 4),
+    new THREE.MeshStandardMaterial({ color: 0x222936, roughness: 0.52, metalness: 0.22 })
+  );
+  plinth.position.y = -0.34;
+  plinth.receiveShadow = true;
+  diorama.add(plinth);
+
+  // 瓷砖地板表面
+  const floorTop = new THREE.Mesh(
+    createRoundedBoxGeometry(9.1, 0.14, 8.1, 0.16, 3),
+    new THREE.MeshStandardMaterial({ map: createOfficeFloorTexture(), roughness: 0.78, metalness: 0.05 })
+  );
+  floorTop.position.y = -0.02;
+  floorTop.receiveShadow = true;
+  diorama.add(floorTop);
+
+  // 老板巡逻过道地毯条
+  const aisleRug = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 0.02, 1.55),
+    new THREE.MeshStandardMaterial({ color: 0x2a3140, roughness: 0.92 })
+  );
+  aisleRug.position.set(0, 0.06, -2.55);
+  aisleRug.receiveShadow = true;
+  diorama.add(aisleRug);
+
+  // L 型微缩切面矮墙（后墙 + 左侧工位隔板）
+  const backWall = new THREE.Mesh(createRoundedBoxGeometry(9.1, 3.0, 0.26, 0.07, 3), MATS.wall);
+  backWall.position.set(0, 1.5, -3.95);
+  backWall.receiveShadow = true;
+  backWall.castShadow = true;
+  diorama.add(backWall);
+
+  const leftWall = new THREE.Mesh(createRoundedBoxGeometry(0.26, 2.75, 8.1, 0.07, 3), MATS.wall);
+  leftWall.position.set(-4.42, 1.38, 0);
+  leftWall.receiveShadow = true;
+  leftWall.castShadow = true;
+  diorama.add(leftWall);
+
+  // 后墙磨砂窗框装饰 & 奋斗者海报告示
+  const posterFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 1.46, 0.06),
+    MATS.wallTrim
+  );
+  posterFrame.position.set(1.6, 1.85, -3.78);
+  diorama.add(posterFrame);
+  const posterFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.06, 1.34),
+    new THREE.MeshStandardMaterial({ map: createWallPosterTexture(), roughness: 0.65 })
+  );
+  posterFace.position.set(1.6, 1.85, -3.74);
+  diorama.add(posterFace);
+
+  // 左侧冷色窗户（增加深夜都市氛围）
+  const winGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 1.4),
+    new THREE.MeshStandardMaterial({
+      color: 0x3b82f6, emissive: 0x1d4ed8, emissiveIntensity: 0.55, roughness: 0.2
+    })
+  );
+  winGlow.rotation.y = Math.PI / 2;
+  winGlow.position.set(-4.27, 1.8, -0.4);
+  diorama.add(winGlow);
+
+  // 主工位与过道之间的半透明隔板（老板可以从上方俯视偷看！）
+  const dividerBase = new THREE.Mesh(createRoundedBoxGeometry(3.8, 0.95, 0.14, 0.04, 2), MATS.wallTrim);
+  dividerBase.position.set(0.2, 0.52, -1.15);
+  dividerBase.castShadow = true;
+  dividerBase.receiveShadow = true;
+  diorama.add(dividerBase);
+  const dividerGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 0.45, 0.05),
+    new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc, transparent: true, opacity: 0.28, roughness: 0.15, metalness: 0.1
+    })
+  );
+  dividerGlass.position.set(0.2, 1.22, -1.15);
+  diorama.add(dividerGlass);
+
+  // 盆栽小多肉（盲盒细节）
+  const potGroup = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.2, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe07a5f, roughness: 0.72 }));
+  pot.position.y = 0.1;
+  pot.castShadow = true;
+  potGroup.add(pot);
+  const cactus = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0),
+    new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.55 }));
+  cactus.position.y = 0.28;
+  cactus.castShadow = true;
+  potGroup.add(cactus);
+  potGroup.position.set(-1.35, 1.0, -1.12);
+  diorama.add(potGroup);
+
+  // ---------- 2. 主工位、机械键盘、台灯、抽屉咸鱼 & 金鱼干堆 ----------
+  const deskGroup = new THREE.Group();
+  deskGroup.position.set(0.2, 0, 0.35);
+  diorama.add(deskGroup);
+
+  // 木质桌面
+  const deskTop = new THREE.Mesh(createRoundedBoxGeometry(3.2, 0.14, 1.7, 0.04, 3), MATS.wood);
+  deskTop.position.set(0, 1.15, 0);
+  deskTop.castShadow = true;
+  deskTop.receiveShadow = true;
+  deskGroup.add(deskTop);
+
+  // 左侧金属桌腿
+  const legGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.12, 10);
+  [[-1.42, -0.68], [-1.42, 0.68]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(legGeo, MATS.metal);
+    leg.position.set(lx, 0.56, lz);
+    leg.castShadow = true;
+    deskGroup.add(leg);
+  });
+
+  // 右侧抽屉柜壳体
+  const cabinetShell = new THREE.Mesh(createRoundedBoxGeometry(0.92, 1.06, 1.52, 0.04, 2), MATS.wallTrim);
+  cabinetShell.position.set(1.06, 0.55, 0);
+  cabinetShell.castShadow = true;
+  cabinetShell.receiveShadow = true;
+  deskGroup.add(cabinetShell);
+
+  // 桌面道具：发光机械键盘 + 鼠标 + 咖啡杯 + 暖色台灯
+  const kbBase = new THREE.Mesh(createRoundedBoxGeometry(1.02, 0.07, 0.42, 0.02, 2), MATS.metal);
+  kbBase.position.set(-0.22, 1.25, 0.22);
+  kbBase.rotation.x = 0.07;
+  kbBase.castShadow = true;
+  deskGroup.add(kbBase);
+
+  const kbKeysMat = new THREE.MeshStandardMaterial({
+    map: createKeyboardTexture(),
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.45,
+    roughness: 0.35
+  });
+  const kbKeys = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.35), kbKeysMat);
+  kbKeys.rotation.x = -Math.PI / 2 + 0.07;
+  kbKeys.position.set(-0.22, 1.295, 0.22);
+  deskGroup.add(kbKeys);
+
+  const mouseMesh = new THREE.Mesh(createRoundedBoxGeometry(0.16, 0.07, 0.24, 0.03, 2), MATS.plasticCream);
+  mouseMesh.position.set(0.48, 1.25, 0.26);
+  mouseMesh.castShadow = true;
+  deskGroup.add(mouseMesh);
+
+  // 续命美式咖啡杯
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.2, 14),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.32 }));
+  mug.position.set(-0.88, 1.32, -0.36);
+  mug.castShadow = true;
+  deskGroup.add(mug);
+  const coffeeSurface = new THREE.Mesh(new THREE.CircleGeometry(0.085, 14),
+    new THREE.MeshStandardMaterial({ color: 0x3e2212, roughness: 0.15 }));
+  coffeeSurface.rotation.x = -Math.PI / 2;
+  coffeeSurface.position.set(-0.88, 1.425, -0.36);
+  deskGroup.add(coffeeSurface);
+
+  // 办公桌左侧暖光台灯
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(-1.32, 1.22, -0.42);
+  const lampFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.06, 16), MATS.metal);
+  const lampPole1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 8), MATS.metal);
+  lampPole1.position.set(0, 0.36, 0);
+  lampPole1.rotation.z = -0.18;
+  const lampPole2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.56, 8), MATS.metal);
+  lampPole2.position.set(0.24, 0.84, 0.14);
+  lampPole2.rotation.z = -0.78;
+  lampPole2.rotation.x = 0.35;
+  const lampShade = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.26, 16, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide })
+  );
+  lampShade.position.set(0.42, 0.94, 0.24);
+  lampShade.rotation.z = -0.3;
+  const lampBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffb703, emissiveIntensity: 2.2 })
+  );
+  lampBulb.position.set(0.4, 0.87, 0.24);
+  lampGroup.add(lampFoot, lampPole1, lampPole2, lampShade, lampBulb);
+  deskGroup.add(lampGroup);
+
+  // 桌角装饰用电脑副屏/便签底座
+  const deskScreenStand = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.26), MATS.metal);
+  deskScreenStand.position.set(-0.22, 1.24, -0.45);
+  deskGroup.add(deskScreenStand);
+
+  // ---------- 可滑动摸鱼抽屉 + 3D 抽象咸鱼 ----------
+  const drawerGroup = new THREE.Group();
+  drawerGroup.position.set(1.06, 0.84, 0.06); // z 滑出至 0.92
+  deskGroup.add(drawerGroup);
+
+  const drawerBox = new THREE.Mesh(createRoundedBoxGeometry(0.84, 0.32, 1.38, 0.03, 2), MATS.wood);
+  drawerBox.castShadow = true;
+  drawerBox.receiveShadow = true;
+  drawerGroup.add(drawerBox);
+  const drawerHollow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.72, 0.24, 1.22),
+    new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.9 })
+  );
+  drawerHollow.position.y = 0.06;
+  drawerGroup.add(drawerHollow);
+  const drawerHandle = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.06), MATS.chrome);
+  drawerHandle.position.set(0, 0.02, 0.72);
+  drawerGroup.add(drawerHandle);
+
+  // 抽屉里的 3D 抽象咸鱼
+  const saltedFish = new THREE.Group();
+  saltedFish.position.set(0, 0.24, 0.14);
+  drawerGroup.add(saltedFish);
+
+  const fishBodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), MATS.saltedFish);
+  fishBodyMesh.scale.set(0.58, 0.78, 1.85);
+  fishBodyMesh.castShadow = true;
+  saltedFish.add(fishBodyMesh);
+
+  const fishBelly = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.2, metalness: 0.15 }));
+  fishBelly.scale.set(0.52, 0.56, 1.55);
+  fishBelly.position.set(0, -0.05, 0.02);
+  saltedFish.add(fishBelly);
+
+  const fishTail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.28, 4), MATS.saltedFish);
+  fishTail.rotation.x = Math.PI / 2;
+  fishTail.scale.set(0.32, 1, 1.1);
+  fishTail.position.set(0, 0.02, -0.48);
+  saltedFish.add(fishTail);
+
+  const fishFinTop = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4), MATS.saltedFish);
+  fishFinTop.scale.set(0.25, 1, 1.3);
+  fishFinTop.position.set(0, 0.21, -0.05);
+  saltedFish.add(fishFinTop);
+
+  // 呆萌圆眼
+  const eyeWhiteGeo = new THREE.SphereGeometry(0.062, 10, 10);
+  const eyePupilGeo = new THREE.SphereGeometry(0.032, 8, 8);
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 });
+  const eyePupilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.1 });
+  [-1, 1].forEach(side => {
+    const ew = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
+    ew.position.set(side * 0.11, 0.06, 0.27);
+    const ep = new THREE.Mesh(eyePupilGeo, eyePupilMat);
+    ep.position.set(side * 0.14, 0.06, 0.3);
+    saltedFish.add(ew, ep);
+  });
+
+  // 会张合吐鱼干的咸鱼嘴
+  const fishMouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.065, 0.022, 8, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 })
+  );
+  fishMouth.position.set(0, -0.01, 0.43);
+  saltedFish.add(fishMouth);
+
+  // 3D 金色小鱼干对象池（飞出并堆叠在桌角，轻微遮挡视线）
+  const goldFishGeo = new THREE.SphereGeometry(0.085, 10, 8);
+  goldFishGeo.scale(0.5, 0.65, 1.65);
+  const goldTailGeo = new THREE.ConeGeometry(0.065, 0.1, 4);
+  goldTailGeo.rotateX(Math.PI / 2);
+  goldTailGeo.scale(0.35, 1, 1);
+
+  const goldFishPool = [];
+  for (let i = 0; i < CONFIG.maxFishPile; i++) {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(goldFishGeo, MATS.goldFish);
+    const t = new THREE.Mesh(goldTailGeo, MATS.goldFish);
+    t.position.z = -0.15;
+    b.castShadow = true;
+    g.add(b, t);
+    g.visible = false;
+    diorama.add(g);
+    goldFishPool.push({
+      mesh: g, active: false, flying: false, t: 0,
+      start: new THREE.Vector3(), end: new THREE.Vector3(),
+      rotSpeed: new THREE.Vector3()
+    });
+  }
+
+  // ---------- 会自己滑走的办公椅 ----------
+  const chairGroup = new THREE.Group();
+  const chairBasePos = new THREE.Vector3(-0.02, 0, 1.55);
+  chairGroup.position.copy(chairBasePos);
+  diorama.add(chairGroup);
+
+  const chairStem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.56, 10), MATS.chrome);
+  chairStem.position.y = 0.34;
+  chairGroup.add(chairStem);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.44), MATS.metal);
+    arm.position.set(Math.sin(a) * 0.2, 0.1, Math.cos(a) * 0.2);
+    arm.rotation.y = a;
+    chairGroup.add(arm);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 8), MATS.wallTrim);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(Math.sin(a) * 0.38, 0.045, Math.cos(a) * 0.38);
+    chairGroup.add(wheel);
+  }
+  const chairSeat = new THREE.Mesh(createRoundedBoxGeometry(0.76, 0.12, 0.72, 0.05, 3),
+    new THREE.MeshStandardMaterial({ color: 0x263147, roughness: 0.78 }));
+  chairSeat.position.y = 0.64;
+  chairSeat.castShadow = true;
+  chairGroup.add(chairSeat);
+  const chairBack = new THREE.Mesh(createRoundedBoxGeometry(0.7, 0.82, 0.11, 0.05, 3),
+    new THREE.MeshStandardMaterial({ color: 0x263147, roughness: 0.78 }));
+  chairBack.position.set(0, 1.08, 0.34);
+  chairBack.rotation.x = 0.12;
+  chairBack.castShadow = true;
+  chairGroup.add(chairBack);
+
+  // ---------- 3. 主角：显示器头吗喽 + 棘背龙背鳍 + 班味雾气粒子 ----------
+  const playerRoot = new THREE.Group();
+  const playerBasePos = new THREE.Vector3(-0.02, 0.72, 1.38);
+  playerRoot.position.copy(playerBasePos);
+  diorama.add(playerRoot);
+
+  const playerBodyPivot = new THREE.Group();
+  playerRoot.add(playerBodyPivot);
+
+  // 胶囊棕色躯干
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.48, 8, 16), MATS.monkeyBrown);
+  torso.position.y = 0.48;
+  torso.castShadow = true;
+  playerBodyPivot.add(torso);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), MATS.monkeyLight);
+  belly.scale.set(0.95, 1.15, 0.55);
+  belly.position.set(0, 0.46, -0.2);
+  playerBodyPivot.add(belly);
+
+  // 歪掉的打工人红领带
+  const tie = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.34, 4), MATS.tieRed);
+  tie.rotation.x = Math.PI;
+  tie.rotation.z = 0.14;
+  tie.position.set(0.03, 0.55, -0.33);
+  playerBodyPivot.add(tie);
+
+  // 弯曲猴尾巴
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.24, 0.28);
+  const tailSeg1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.36, 6, 8), MATS.monkeyBrown);
+  tailSeg1.rotation.x = 0.85;
+  tailSeg1.position.set(0, 0.08, 0.18);
+  const tailSeg2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.28, 6, 8), MATS.monkeyBrown);
+  tailSeg2.rotation.x = -0.35;
+  tailSeg2.position.set(0, 0.28, 0.32);
+  tailPivot.add(tailSeg1, tailSeg2);
+  playerBodyPivot.add(tailPivot);
+
+  // 两只可灵活摆动的手臂
+  function makeArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.35, 0.72, -0.04);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.34, 6, 10), MATS.monkeyBrown);
+    upper.position.set(0, -0.18, -0.18);
+    upper.rotation.x = 0.95;
+    upper.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), MATS.monkeyLight);
+    paw.position.set(0, -0.24, -0.44);
+    paw.castShadow = true;
+    pivot.add(upper, paw);
+    return pivot;
+  }
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  playerBodyPivot.add(leftArm, rightArm);
+
+  // CRT 立体显示器头（朝向斜前方偏屏幕，方便玩家一眼看清屏幕表情切换）
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 1.15, -0.02);
+  playerBodyPivot.add(headPivot);
+
+  const crtShell = new THREE.Mesh(createRoundedBoxGeometry(0.86, 0.68, 0.64, 0.07, 3), MATS.plasticCream);
+  crtShell.castShadow = true;
+  headPivot.add(crtShell);
+
+  const crtBackHump = new THREE.Mesh(createRoundedBoxGeometry(0.56, 0.44, 0.24, 0.05, 2), MATS.plasticCream);
+  crtBackHump.position.set(0, 0, -0.36);
+  headPivot.add(crtBackHump);
+
+  // 可爱猴耳朵露在显示器两侧
+  [-1, 1].forEach(side => {
+    const earOuter = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), MATS.monkeyBrown);
+    earOuter.scale.set(0.45, 1, 0.9);
+    earOuter.position.set(side * 0.47, 0.02, 0.02);
+    const earInner = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), MATS.monkeyLight);
+    earInner.scale.set(0.45, 0.95, 0.85);
+    earInner.position.set(side * 0.49, 0.02, 0.04);
+    headPivot.add(earOuter, earInner);
+  });
+
+  // 屏幕凹框 + 动态 CanvasTexture（放在玩家能直接看到的正面 +z 侧，头微微朝镜头偏转，视觉体验极佳！）
+  const monitorCtrl = createMonitorScreenController();
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: monitorCtrl.tex,
+    emissiveMap: monitorCtrl.tex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.72,
+    roughness: 0.16,
+    metalness: 0.05
+  });
+  const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.56, 0.04), MATS.wallTrim);
+  screenBezel.position.set(0, 0.01, 0.315);
+  headPivot.add(screenBezel);
+
+  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.48), screenMat);
+  screenPlane.position.set(0, 0.01, 0.338);
+  headPivot.add(screenPlane);
+
+  const ledDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.024, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4dff9e, emissive: 0x4dff9e, emissiveIntensity: 2.0 })
+  );
+  ledDot.position.set(0.3, -0.24, 0.335);
+  headPivot.add(ledDot);
+
+  // 班味满 · 棘背龙发光绿色锯齿背鳍
+  const dorsalFins = [];
+  const finGeo = new THREE.ConeGeometry(0.11, 0.38, 4);
+  for (let i = 0; i < 6; i++) {
+    const fin = new THREE.Mesh(finGeo, MATS.finGreen);
+    const yPos = 0.25 + i * 0.17;
+    const zPos = i < 4 ? 0.31 : -0.05 + (i - 4) * 0.22;
+    fin.position.set(0, i < 4 ? yPos : 1.46, zPos);
+    fin.rotation.x = i < 4 ? 1.15 : 0.15;
+    fin.scale.set(0.45, 0.001, 0.9);
+    fin.visible = false;
+    playerBodyPivot.add(fin);
+    dorsalFins.push(fin);
+  }
+
+  // 班味上升绿色粒子群
+  const banweiParticles = [];
+  const pGeo = new THREE.OctahedronGeometry(0.06, 0);
+  const pMat = new THREE.MeshStandardMaterial({
+    color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.4, transparent: true, opacity: 0.72
+  });
+  for (let i = 0; i < 22; i++) {
+    const p = new THREE.Mesh(pGeo, pMat);
+    p.visible = false;
+    playerRoot.add(p);
+    banweiParticles.push({
+      mesh: p,
+      angle: (i / 22) * Math.PI * 2,
+      radius: 0.55 + Math.random() * 0.55,
+      y: Math.random() * 2.0,
+      speed: 0.7 + Math.random() * 0.85
+    });
+  }
+
+  // 失败变身：3D 旋转二维码方块（复用同一张 CanvasTexture 省显存）
+  const qrTex = createQRTexture();
+  const qrMat = new THREE.MeshStandardMaterial({
+    map: qrTex,
+    emissive: 0xffffff,
+    emissiveMap: qrTex,
+    emissiveIntensity: 0.22,
+    roughness: 0.28
+  });
+  const qrCube = new THREE.Mesh(createRoundedBoxGeometry(1.08, 1.08, 1.08, 0.08, 3), qrMat);
+  qrCube.position.set(0, 1.02, 0);
+  qrCube.castShadow = true;
+  qrCube.visible = false;
+  playerRoot.add(qrCube);
+
+  // ---------- 4. 老板（3 阶段进化体 + 影子红光警戒扇区 + 飞饼 + 分身） ----------
+  const bossRoot = new THREE.Group();
+  bossRoot.position.set(-3.4, 0, -2.55);
+  diorama.add(bossRoot);
+
+  // 阶段 0：画饼老板
+  const bossPieForm = new THREE.Group();
+  const bSuit = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 1.25, 14), MATS.suitDark);
+  bSuit.position.y = 0.85;
+  bSuit.castShadow = true;
+  const bShirt = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 3), MATS.whiteShirt);
+  bShirt.rotation.x = Math.PI;
+  bShirt.position.set(0, 1.26, 0.33);
+  const bTie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.05), MATS.tieRed);
+  bTie.position.set(0, 1.12, 0.36);
+  const bHeadMat = [
+    new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0xeab68c, roughness: 0.28 }), // 反光地中海脑门
+    new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ map: createBossFaceTexture(), roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.7 })
+  ];
+  const bHead = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.64), bHeadMat);
+  bHead.position.y = 1.85;
+  bHead.castShadow = true;
+  const bArmL = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.55, 6, 8), MATS.suitDark);
+  bArmL.position.set(-0.48, 1.0, 0.1);
+  bArmL.rotation.x = -0.3;
+  const bArmR = bArmL.clone();
+  bArmR.position.x = 0.48;
+  bossPieForm.add(bSuit, bShirt, bTie, bHead, bArmL, bArmR);
+  bossRoot.add(bossPieForm);
+
+  // 阶段 1：PPT 巨人
+  const bossPPTForm = new THREE.Group();
+  const pptCtrl = createPPTScreenController();
+  const pptBody = new THREE.Mesh(createRoundedBoxGeometry(1.55, 1.95, 0.24, 0.06, 3), MATS.metal);
+  pptBody.position.y = 1.48;
+  pptBody.castShadow = true;
+  const pptFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 1.78),
+    new THREE.MeshStandardMaterial({
+      map: pptCtrl.tex, emissiveMap: pptCtrl.tex, emissive: 0xffffff, emissiveIntensity: 0.52, roughness: 0.2
+    })
+  );
+  pptFace.position.set(0, 1.48, 0.13);
+  const pptLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.55, 10), MATS.suitDark);
+  pptLegL.position.set(-0.34, 0.28, 0);
+  const pptLegR = pptLegL.clone();
+  pptLegR.position.x = 0.34;
+  bossPPTForm.add(pptBody, pptFace, pptLegL, pptLegR);
+  bossPPTForm.visible = false;
+  bossRoot.add(bossPPTForm);
+
+  // 阶段 2：周一本身（暗黑多面体乌云 + 闪电 + "周一" 牌）
+  const bossMondayForm = new THREE.Group();
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1a28, emissive: 0x3b0764, emissiveIntensity: 0.4, roughness: 0.72, flatShading: true
+  });
+  const cloudPuffs = [];
+  const puffCoords = [
+    [0, 1.8, 0, 0.62], [-0.55, 1.65, 0.1, 0.44], [0.55, 1.68, -0.05, 0.46],
+    [-0.3, 2.22, -0.1, 0.42], [0.35, 2.18, 0.12, 0.4], [0, 1.42, 0.18, 0.38]
+  ];
+  puffCoords.forEach(([x, y, z, r]) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), cloudMat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    bossMondayForm.add(m);
+    cloudPuffs.push(m);
+  });
+  const mondaySign = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.18, 0.74),
+    new THREE.MeshStandardMaterial({
+      map: createMondayBannerTexture(), emissive: 0xfacc15, emissiveIntensity: 0.32, roughness: 0.3
+    })
+  );
+  mondaySign.position.set(0, 1.72, 0.56);
+  bossMondayForm.add(mondaySign);
+
+  const boltMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 2.5
+  });
+  const lightningBolt = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.15, 4), boltMat);
+  lightningBolt.position.set(0.08, 0.85, 0.18);
+  lightningBolt.rotation.z = 0.25;
+  lightningBolt.rotation.x = Math.PI;
+  bossMondayForm.add(lightningBolt);
+  const stormLight = new THREE.PointLight(0xfef08a, 0, 6, 1.6);
+  stormLight.position.set(0, 1.4, 0.6);
+  bossMondayForm.add(stormLight);
+  bossMondayForm.visible = false;
+  bossRoot.add(bossMondayForm);
+
+  // 老板地面红光警戒扇区（影子先到！永远鲜明高亮）
+  const coneGeo = new THREE.CircleGeometry(3.8, 28, -Math.PI * 0.26, Math.PI * 0.52);
+  coneGeo.rotateX(-Math.PI / 2);
+  coneGeo.rotateY(-Math.PI / 2); // 扇形指向 +Z（玩家工位方向）
+  const warnSectorMat = new THREE.MeshBasicMaterial({
+    color: 0xff2244, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false
+  });
+  const warnSector = new THREE.Mesh(coneGeo, warnSectorMat);
+  warnSector.position.set(0, 0.085, 0.15);
+  bossRoot.add(warnSector);
+
+  // 扇形外缘警示弧线
+  const warnRingMat = new THREE.MeshBasicMaterial({
+    color: 0xff99aa, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false
+  });
+  const warnRingGeo = new THREE.RingGeometry(3.62, 3.84, 28, 1, -Math.PI * 0.26, Math.PI * 0.52);
+  warnRingGeo.rotateX(-Math.PI / 2);
+  warnRingGeo.rotateY(-Math.PI / 2);
+  const warnRing = new THREE.Mesh(warnRingGeo, warnRingMat);
+  warnRing.position.set(0, 0.095, 0.15);
+  bossRoot.add(warnRing);
+
+  // 老板警戒红色聚光灯
+  const bossSpot = new THREE.SpotLight(0xff1e3c, 0, 9.5, Math.PI * 0.28, 0.45, 1.4);
+  bossSpot.position.set(0, 2.8, 0.2);
+  const bossSpotTarget = new THREE.Object3D();
+  bossSpotTarget.position.set(0, 0.2, 2.8);
+  bossRoot.add(bossSpotTarget);
+  bossSpot.target = bossSpotTarget;
+  bossRoot.add(bossSpot);
+
+  // 老板全息分身（发疯事件用）
+  const bossClone = new THREE.Group();
+  const cloneMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8, emissive: 0x06b6d4, emissiveIntensity: 0.9, transparent: true, opacity: 0.48, wireframe: false
+  });
+  const cBody = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.2, 12), cloneMat);
+  cBody.position.y = 0.82;
+  const cHead = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.64, 0.62), cloneMat);
+  cHead.position.y = 1.8;
+  bossClone.add(cBody, cHead);
+  bossClone.position.set(3.2, 0, -2.55);
+  bossClone.visible = false;
+  diorama.add(bossClone);
+
+  // 老板扔出的 3D 黄色大饼池
+  const pieGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.09, 20);
+  const pieTex1 = createPieTexture('年底分红');
+  const pieTex2 = createPieTexture('股权激励');
+  const pieSideMat = new THREE.MeshStandardMaterial({ color: 0xc2781a, roughness: 0.62 });
+  const flyingPies = [];
+  for (let i = 0; i < 4; i++) {
+    const topMat = new THREE.MeshStandardMaterial({ map: i % 2 === 0 ? pieTex1 : pieTex2, roughness: 0.5 });
+    const pie = new THREE.Mesh(pieGeo, [pieSideMat, topMat, topMat]);
+    pie.castShadow = true;
+    pie.visible = false;
+    diorama.add(pie);
+    flyingPies.push({
+      mesh: pie, active: false, t: 0,
+      start: new THREE.Vector3(), end: new THREE.Vector3()
+    });
+  }
+
+  // ---------- 5. 抽象同事：卷王陀螺（左侧工位） ----------
+  const sideDesk = new THREE.Mesh(createRoundedBoxGeometry(1.5, 0.12, 1.35, 0.04, 2), MATS.wood);
+  sideDesk.position.set(-3.1, 1.05, 0.65);
+  sideDesk.castShadow = true;
+  sideDesk.receiveShadow = true;
+  diorama.add(sideDesk);
+  const sideDeskBase = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 1.0), MATS.wallTrim);
+  sideDeskBase.position.set(-3.1, 0.5, 0.65);
+  diorama.add(sideDeskBase);
+
+  const spinnerGroup = new THREE.Group();
+  spinnerGroup.position.set(-3.05, 1.48, 0.65);
+  diorama.add(spinnerGroup);
+  const spinCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.36, 0.72, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x9f1239, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.6 })
+  );
+  spinCone.rotation.x = Math.PI;
+  spinCone.castShadow = true;
+  const spinCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.38, 0.38, 0.1, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.75 })
+  );
+  spinCap.position.y = 0.34;
+  const spinRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.5, 0.03, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.5 })
+  );
+  spinRing.rotation.x = Math.PI / 2;
+  spinRing.position.y = 0.18;
+  spinnerGroup.add(spinCone, spinCap, spinRing);
+
+  // ---------- 6. 摸鱼搭子：哈基米方块猫 + 红色 3D 叹号预警 ----------
+  const catGroup = new THREE.Group();
+  catGroup.position.set(-1.14, 1.22, 0.56);
+  catGroup.rotation.y = 0.48;
+  deskGroup.add(catGroup);
+
+  const catBody = new THREE.Mesh(createRoundedBoxGeometry(0.38, 0.28, 0.5, 0.05, 2), MATS.catOrange);
+  catBody.position.y = 0.16;
+  catBody.castShadow = true;
+  catGroup.add(catBody);
+
+  const catFaceCalm = createCatFaceTexture(false);
+  const catFaceAngry = createCatFaceTexture(true);
+  const catHeadFaceMat = new THREE.MeshStandardMaterial({ map: catFaceCalm, roughness: 0.52 });
+  const catHead = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.3, 0.3),
+    [MATS.catOrange, MATS.catOrange, MATS.catOrange, MATS.catCream, catHeadFaceMat, MATS.catOrange]
+  );
+  catHead.position.set(0, 0.34, 0.22);
+  catHead.castShadow = true;
+  catGroup.add(catHead);
+
+  // 猫耳
+  const earGeo = new THREE.ConeGeometry(0.065, 0.13, 4);
+  [-0.1, 0.1].forEach(ex => {
+    const ear = new THREE.Mesh(earGeo, MATS.catOrange);
+    ear.position.set(ex, 0.53, 0.22);
+    catGroup.add(ear);
+  });
+
+  // 猫尾
+  const catTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.28, 5, 8), MATS.catOrange);
+  catTail.position.set(0, 0.28, -0.3);
+  catTail.rotation.x = -0.55;
+  catGroup.add(catTail);
+
+  // 哈基米头顶红色发光 `!` 预警标
+  const catAlertMark = new THREE.Group();
+  const exMat = new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xff1e3c, emissiveIntensity: 2.2 });
+  const exBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.32, 0.09), exMat);
+  exBar.position.y = 0.22;
+  const exDot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), exMat);
+  catAlertMark.add(exBar, exDot);
+  catAlertMark.position.set(0, 0.78, 0.2);
+  catAlertMark.visible = false;
+  catGroup.add(catAlertMark);
+
+  // ---------- 7. 长腿工牌（挂在桌边，到点/触发事件长腿狂奔） ----------
+  const badgeGroup = new THREE.Group();
+  const badgeHomePos = new THREE.Vector3(1.62, 1.05, 1.15);
+  badgeGroup.position.copy(badgeHomePos);
+  diorama.add(badgeGroup);
+
+  const badgeTex = createBadgeTexture();
+  const badgeCard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.38, 0.035),
+    [
+      MATS.plasticCream, MATS.plasticCream, MATS.plasticCream, MATS.plasticCream,
+      new THREE.MeshStandardMaterial({ map: badgeTex, roughness: 0.35 }),
+      MATS.plasticCream
+    ]
+  );
+  badgeCard.castShadow = true;
+  badgeGroup.add(badgeCard);
+
+  const badgeLegMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 });
+  const badgeLegL = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.2, 4, 6), badgeLegMat);
+  badgeLegL.position.set(-0.07, -0.26, 0);
+  badgeLegL.visible = false;
+  const badgeLegR = badgeLegL.clone();
+  badgeLegR.position.x = 0.07;
+  badgeGroup.add(badgeLegL, badgeLegR);
+
+  // 对外暴露实体与更新辅助函数
+  function setBossForm(formIdx) {
+    bossPieForm.visible = formIdx === 0;
+    bossPPTForm.visible = formIdx === 1;
+    bossMondayForm.visible = formIdx === 2;
+  }
+
+  function setCatAngry(angry) {
+    catHeadFaceMat.map = angry ? catFaceAngry : catFaceCalm;
+    catHeadFaceMat.needsUpdate = true;
+    catAlertMark.visible = angry;
+  }
+
+  function resetFishPile() {
+    goldFishPool.forEach(f => {
+      f.active = false;
+      f.flying = false;
+      f.mesh.visible = false;
+    });
+  }
+
+  function spawnGoldFish(pileIndex) {
+    const slot = goldFishPool[pileIndex % goldFishPool.length];
+    const mouthWorld = new THREE.Vector3();
+    fishMouth.getWorldPosition(mouthWorld);
+    // 堆在桌角前景，叠高产生轻微遮挡的搞笑效果
+    const layer = Math.floor(pileIndex / 9);
+    const angle = (pileIndex % 9) * 0.78 + layer * 0.4;
+    const rad = Math.max(0.06, 0.42 - layer * 0.065) * (0.55 + Math.random() * 0.45);
+    slot.start.copy(mouthWorld);
+    slot.end.set(
+      1.18 + Math.cos(angle) * rad,
+      1.28 + layer * 0.13,
+      0.74 + Math.sin(angle) * rad
+    );
+    slot.t = 0;
+    slot.active = true;
+    slot.flying = true;
+    slot.rotSpeed.set(6 + Math.random() * 6, 8 + Math.random() * 6, 4 + Math.random() * 6);
+    slot.mesh.position.copy(slot.start);
+    slot.mesh.visible = true;
+  }
+
+  function spawnFlyingPie() {
+    const slot = flyingPies.find(p => !p.active) || flyingPies[0];
+    slot.active = true;
+    slot.t = 0;
+    slot.start.set(bossRoot.position.x, 1.55, bossRoot.position.z + 0.5);
+    slot.end.set(playerBasePos.x + (Math.random() - 0.5) * 1.1, 1.65, playerBasePos.z + 2.6);
+    slot.mesh.position.copy(slot.start);
+    slot.mesh.visible = true;
+  }
+
+  function resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    camera.aspect = w / h;
+    // 竖屏手机自动略微拉大 FOV，让整个微缩办公室完整入镜
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  return {
+    renderer, scene, camera, camBasePos, camBaseLook,
+    baseBgColor, toxicBgColor,
+    lampLight, screenGlowLight, kbKeysMat,
+    diorama, deskGroup, drawerGroup, saltedFish, fishTail, fishMouth,
+    chairGroup, chairBasePos,
+    playerRoot, playerBasePos, playerBodyPivot, leftArm, rightArm, headPivot, tailPivot,
+    monitorCtrl, screenMat, ledDot, dorsalFins, banweiParticles, qrCube,
+    bossRoot, bossClone, cloudPuffs, lightningBolt, stormLight, pptCtrl,
+    warnSector, warnSectorMat, warnRing, warnRingMat, bossSpot,
+    flyingPies, goldFishPool,
+    spinnerGroup, spinRing,
+    catGroup, catBody, catTail, catAlertMark,
+    badgeGroup, badgeHomePos, badgeLegL, badgeLegR,
+    setBossForm, setCatAngry, resetFishPile, spawnGoldFish, spawnFlyingPie, resize
+  };
+}
+</script>
+<script>
+// ==================== 6. 存档、排行榜 & 750x1000 战绩海报生成器 ====================
+const SaveStore = (() => {
+  const defaultSave = {
+    unlockedLevel: 1,
+    stars: {},         // { "1": 3, "2": 2 ... }
+    bestSalary: 0,
+    nickname: '摸鱼吗喽'
+  };
+  let data = { ...defaultSave };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) data = { ...defaultSave, ...JSON.parse(raw) };
+  } catch (e) {}
+
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+  }
+
+  return {
+    get() { return data; },
+    setNickname(name) {
+      data.nickname = (name || '摸鱼吗喽').trim().slice(0, 10) || '摸鱼吗喽';
+      persist();
+    },
+    recordRun(levelId, salary, stars, won) {
+      const s = Math.floor(salary);
+      if (s > data.bestSalary) data.bestSalary = s;
+      if (won) {
+        data.stars[levelId] = Math.max(data.stars[levelId] || 0, stars);
+        if (levelId < LEVELS.length) {
+          data.unlockedLevel = Math.max(data.unlockedLevel, levelId + 1);
+        }
+      }
+      persist();
+    },
+    getLeaderboard() {
+      const rows = NPC_LEADERBOARD.map(x => ({ ...x, isPlayer: false }));
+      rows.push({
+        name: data.nickname || '摸鱼吗喽',
+        tag: '我（本地最高）',
+        score: data.bestSalary || 0,
+        isPlayer: true
+      });
+      rows.sort((a, b) => b.score - a.score);
+      return rows;
+    }
+  };
+})();
+
+function getPlayerTitle(won, salary, target, maxBanwei) {
+  if (!won) return { title: '已优化 · 旋转二维码', quote: '“不好意思，你的工位已释放，请扫码领取 N+1 空气大礼包。”' };
+  const ratio = salary / Math.max(1, target);
+  if (ratio >= 1.45) return { title: '带薪摸鱼大宗师', quote: '“老吴巡逻八百回，我的 Excel 稳如泰山，抽屉鱼干堆成山！”' };
+  if (ratio >= 1.15) return { title: '工位潜伏影帝', quote: '“18:00 工牌长腿跑了，我脚底抹油比它跑得还快！”' };
+  if (maxBanwei >= 80) return { title: '棘背龙级老黄牛', quote: '“班味已经绿到发光，幸好活着撑到了下班打卡！”' };
+  return { title: '准点下班幸存者', quote: '“只要老板没抓到，我就是在认真对齐底层逻辑！”' };
+}
+
+function generateSharePoster(webglCanvas, summary) {
+  const W = 750, H = 1000;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // 1. 深邃微缩工位渐变背景
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.55, summary.won ? '#0f2f28' : '#2d121d');
+  bg.addColorStop(1, '#111827');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 细网格纹理
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 30) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // 顶部装饰横幅
+  ctx.fillStyle = summary.won ? '#22c55e' : '#ef4444';
+  ctx.fillRect(42, 38, 12, 54);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 38px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('打工人摸鱼大作战 3D', 68, 76);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  ctx.fillText(`第${summary.level.id}关 · ${summary.level.name}`, 68, 108);
+
+  // 2. 嵌入 3D 实时 WebGL 画面截图（圆角裁剪）
+  const sx = 42, sy = 136, sw = W - 84, sh = 420, sr = 24;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(sx + sr, sy);
+  ctx.lineTo(sx + sw - sr, sy);
+  ctx.quadraticCurveTo(sx + sw, sy, sx + sw, sy + sr);
+  ctx.lineTo(sx + sw, sy + sh - sr);
+  ctx.quadraticCurveTo(sx + sw, sy + sh, sx + sw - sr, sy + sh);
+  ctx.lineTo(sx + sr, sy + sh);
+  ctx.quadraticCurveTo(sx, sy + sh, sx, sy + sh - sr);
+  ctx.lineTo(sx, sy + sr);
+  ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
+  ctx.closePath();
+  ctx.clip();
+
+  // 等比居中裁剪绘制 3D 画布
+  const srcW = webglCanvas.width, srcH = webglCanvas.height;
+  const srcRatio = srcW / Math.max(1, srcH);
+  const dstRatio = sw / sh;
+  let drawW = sw, drawH = sh, dx = sx, dy = sy;
+  if (srcRatio > dstRatio) {
+    drawW = sh * srcRatio;
+    dx = sx - (drawW - sw) / 2;
+  } else {
+    drawH = sw / srcRatio;
+    dy = sy - (drawH - sh) / 2;
+  }
+  ctx.drawImage(webglCanvas, dx, dy, drawW, drawH);
+
+  // 截图底部柔光压暗
+  const capGrad = ctx.createLinearGradient(0, sy + sh - 110, 0, sy + sh);
+  capGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  capGrad.addColorStop(1, 'rgba(8,12,22,0.86)');
+  ctx.fillStyle = capGrad;
+  ctx.fillRect(sx, sy + sh - 110, sw, 110);
+  ctx.restore();
+
+  // 截图边框 + 右上角状态印章
+  ctx.strokeStyle = summary.won ? 'rgba(77,255,158,0.65)' : 'rgba(255,71,87,0.75)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(sx + 2, sy + 2, sw - 4, sh - 4);
+
+  ctx.save();
+  ctx.translate(W - 132, sy + 56);
+  ctx.rotate(0.14);
+  ctx.fillStyle = summary.won ? '#16a34a' : '#dc2626';
+  ctx.fillRect(-78, -24, 156, 48);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-74, -20, 148, 40);
+  ctx.fillStyle = '#fff';
+  ctx.font = '900 24px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(summary.won ? '准点下班' : '已被优化', 0, 1);
+  ctx.restore();
+
+  // 3. 称号 & 星级 & 摸鱼工资大字
+  const info = getPlayerTitle(summary.won, summary.salary, summary.level.target, summary.maxBanwei);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '900 42px sans-serif';
+  const starsText = summary.won ? ('★'.repeat(summary.stars) + '☆'.repeat(3 - summary.stars)) : '☠ ☠ ☠';
+  ctx.fillText(starsText, W / 2, 616);
+
+  ctx.fillStyle = '#4dff9e';
+  ctx.font = '900 32px "Microsoft YaHei", sans-serif';
+  ctx.fillText(`【${info.title}】`, W / 2, 668);
+
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '900 84px "Segoe UI", sans-serif';
+  ctx.fillText(`¥${Math.floor(summary.salary)}`, W / 2, 760);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
+  ctx.fillText(`🐟 吐出小鱼干 ${summary.fish} 条   ·   🧪 峰值班味 ${Math.round(summary.maxBanwei)}%`, W / 2, 804);
+
+  // 热梗文案框
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(42, 830, W - 84, 68);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 21px "Microsoft YaHei", sans-serif';
+  ctx.fillText(info.quote, W / 2, 871);
+
+  // 底部落款 + 装饰小二维码
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  ctx.fillText(`摸鱼选手：${SaveStore.get().nickname || '摸鱼吗喽'}`, 46, 940);
+  ctx.fillStyle = '#64748b';
+  ctx.font = '16px "Microsoft YaHei", sans-serif';
+  ctx.fillText('3D 盲盒微缩工位 · 零外部资产纯 WebGL 渲染', 46, 970);
+
+  // 右下角迷你二维码装饰
+  const qx = W - 116, qy = 910, qs = 72;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(qx, qy, qs, qs);
+  ctx.fillStyle = '#111827';
+  for (let r = 0; r < 9; r++) {
+    for (let col = 0; col < 9; col++) {
+      if ((r < 3 && col < 3) || (r < 3 && col > 5) || (r > 5 && col < 3) || ((r * 7 + col * 13) % 3 === 0)) {
+        ctx.fillRect(qx + 6 + col * 6.6, qy + 6 + r * 6.6, 5.4, 5.4);
+      }
+    }
+  }
+
+  return c.toDataURL('image/png');
+}
+
+// ==================== 7. 主游戏状态机与实时动画循环 ====================
+window.__startSlackingGame = function startSlackingGame() {
+  if (window.__slackingBooted) return;
+  window.__slackingBooted = true;
+  const canvas = document.getElementById('webgl-canvas');
+  const stageWrap = document.getElementById('stage-wrap');
+  const world = createOfficeWorld(canvas);
+
+  // DOM 缓存
+  const el = {
+    loading: document.getElementById('loading-mask'),
+    hud: document.getElementById('hud'),
+    hudLevel: document.getElementById('hud-level'),
+    hudSalary: document.getElementById('hud-salary'),
+    hudTarget: document.getElementById('hud-target'),
+    hudFish: document.getElementById('hud-fish'),
+    hudCombo: document.getElementById('hud-combo'),
+    hudClock: document.getElementById('hud-clock'),
+    hudClockSub: document.getElementById('hud-clock-sub'),
+    banweiFill: document.getElementById('banwei-fill'),
+    banweiNum: document.getElementById('banwei-num'),
+    suspFill: document.getElementById('suspicion-fill'),
+    suspNum: document.getElementById('suspicion-num'),
+    actionBtn: document.getElementById('action-btn'),
+    actionIcon: document.getElementById('action-icon'),
+    actionText: document.getElementById('action-text'),
+    actionSub: document.getElementById('action-sub'),
+    bossAlert: document.getElementById('boss-alert'),
+    reverseAlert: document.getElementById('reverse-alert'),
+    madnessAlert: document.getElementById('madness-alert'),
+    dangerVignette: document.getElementById('danger-vignette'),
+    danmakuLayer: document.getElementById('danmaku-layer'),
+    floatLayer: document.getElementById('float-layer'),
+    popupLayer: document.getElementById('fake-popup-layer'),
+    menuOverlay: document.getElementById('menu-overlay'),
+    menuCurLv: document.getElementById('menu-cur-lv'),
+    levelsOverlay: document.getElementById('levels-overlay'),
+    levelGrid: document.getElementById('level-grid'),
+    rankOverlay: document.getElementById('rank-overlay'),
+    rankList: document.getElementById('rank-list'),
+    nickInput: document.getElementById('nick-input'),
+    pauseOverlay: document.getElementById('pause-overlay'),
+    resultOverlay: document.getElementById('result-overlay'),
+    resultHeading: document.getElementById('result-heading'),
+    resultStars: document.getElementById('result-stars'),
+    resultTitlePill: document.getElementById('result-title-pill'),
+    resultQuote: document.getElementById('result-quote'),
+    resSalary: document.getElementById('res-salary'),
+    resFish: document.getElementById('res-fish'),
+    resBanwei: document.getElementById('res-banwei'),
+    btnNextLevel: document.getElementById('btn-next-level'),
+    posterOverlay: document.getElementById('poster-overlay'),
+    posterImg: document.getElementById('poster-img'),
+    btnMute: document.getElementById('btn-mute')
+  };
+
+  // 游戏核心状态机：MENU / PLAYING / EVENT / PAUSED / GAMEOVER / VICTORY
+  const state = {
+    phase: 'MENU',
+    levelIdx: Math.min(SaveStore.get().unlockedLevel - 1, LEVELS.length - 1),
+    elapsed: 0,
+    totalTime: 0,
+    salary: 0,
+    fishCount: 0,
+    combo: 1.0,
+    slackStreak: 0,
+    banwei: 0,
+    maxBanwei: 0,
+    suspicion: 0,
+
+    // 输入状态（支持鼠标、触摸、空格，外加操作反转）
+    rawPressing: false,
+    spaceDown: false,
+    pointerDown: false,
+    isSlacking: false,
+
+    // 计时器与反馈
+    fishTimer: 0,
+    keySoundTimer: 0,
+    squishTimer: 0,
+    shakePower: 0,
+
+    // 老板 AI 状态机：PATROL -> WARN -> INSPECT -> RETREAT
+    bossPhase: 'PATROL',
+    bossX: -3.2,
+    bossDir: 1,
+    bossFormActual: 0,
+    bossTimer: 6.0,
+    bossPhaseTimer: 0,
+    pieTimer: 9.0,
+    pptSlideIdx: 0,
+    pptSlideTimer: 0,
+    catWasAngry: false,
+
+    // 抽象发疯事件状态
+    madnessTimer: 10.0,
+    reverseLeft: 0,
+    camRollTarget: 0,
+    camRollCur: 0,
+    camFovTarget: 36,
+    camFovCur: 36,
+    camSwapLeft: 0,
+    invertLeft: 0,
+    lyingClockLeft: 0,
+    cloneLeft: 0,
+    runBtnLeft: 0,
+    chairDriftLeft: 0,
+    badgeRunLeft: 0,
+    activePopups: 0,
+    madnessBannerLeft: 0,
+
+    // 结局过场计时与海报数据
+    endAnimTime: 0,
+    lastSummary: null,
+    lastPosterUrl: ''
+  };
+
+  // 辅助工具
+  const randRange = (a, b) => a + Math.random() * (b - a);
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  function showFloatTip(text, color = '#ffd166', xPct = 50, yPct = 42) {
+    const node = document.createElement('div');
+    node.className = 'float-tip';
+    node.textContent = text;
+    node.style.color = color;
+    node.style.left = `${xPct + (Math.random() - 0.5) * 14}%`;
+    node.style.top = `${yPct + (Math.random() - 0.5) * 8}%`;
+    el.floatLayer.appendChild(node);
+    setTimeout(() => node.remove(), 980);
+  }
+
+  function spawnDanmakuWave(count = 6) {
+    const colors = ['#ffffff', '#4dff9e', '#ffd166', '#ff6b81', '#7dd3fc', '#fde047'];
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        if (state.phase !== 'PLAYING' && state.phase !== 'EVENT') return;
+        const item = document.createElement('div');
+        item.className = 'danmaku-item';
+        item.textContent = DANMAKU_TEXTS[Math.floor(Math.random() * DANMAKU_TEXTS.length)];
+        item.style.top = `${11 + Math.random() * 44}%`;
+        item.style.fontSize = `${18 + Math.floor(Math.random() * 14)}px`;
+        item.style.color = colors[Math.floor(Math.random() * colors.length)];
+        const dur = 4.2 + Math.random() * 2.6;
+        item.style.animationDuration = `${dur}s`;
+        el.danmakuLayer.appendChild(item);
+        setTimeout(() => item.remove(), dur * 1000 + 120);
+      }, i * 240);
+    }
+  }
+
+  function showMadnessBanner(text, sec = 4.0) {
+    el.madnessAlert.textContent = text;
+    el.madnessAlert.classList.add('show');
+    state.madnessBannerLeft = sec;
+  }
+
+  function spawnFakePopup() {
+    if (state.activePopups >= 2) return;
+    const tpl = FAKE_POPUPS[Math.floor(Math.random() * FAKE_POPUPS.length)];
+    const box = document.createElement('div');
+    box.className = `fake-popup${tpl.danger ? ' danger-bar' : ''}`;
+    box.style.left = `${Math.max(5, Math.min(54, 10 + Math.random() * 42))}%`;
+    box.style.top = `${Math.max(16, Math.min(50, 18 + Math.random() * 28))}%`;
+    box.innerHTML = `
+      <div class="fake-popup-bar"><span>${tpl.title}</span><span>✕</span></div>
+      <div class="fake-popup-body">
+        <div>${tpl.body}</div>
+        ${tpl.progress ? '<div class="fake-progress"><i></i></div>' : ''}
+      </div>
+      <div class="fake-popup-actions">
+        <button class="fake-close-btn" type="button">${tpl.btn}</button>
+      </div>
+    `;
+    // 防止点击弹窗误触发摸鱼
+    box.addEventListener('pointerdown', e => e.stopPropagation());
+    const closeMe = (e) => {
+      e.stopPropagation();
+      if (!box.parentNode) return;
+      box.remove();
+      state.activePopups = Math.max(0, state.activePopups - 1);
+      state.salary += CONFIG.popupReward;
+      SoundFX.playPopupReward();
+      showFloatTip(`+¥${CONFIG.popupReward} 精神损失费!`, '#4dff9e', 52, 36);
+    };
+    box.querySelector('.fake-close-btn').addEventListener('click', closeMe);
+    box.querySelector('.fake-popup-bar').addEventListener('click', closeMe);
+    el.popupLayer.appendChild(box);
+    state.activePopups++;
+    SoundFX.playLaoWuVoice();
+  }
+
+  function clearAllPopupsAndEffects() {
+    el.popupLayer.innerHTML = '';
+    el.danmakuLayer.innerHTML = '';
+    state.activePopups = 0;
+    state.reverseLeft = 0;
+    state.camRollTarget = 0;
+    state.camFovTarget = window.innerWidth < window.innerHeight ? 45 : 36;
+    state.camSwapLeft = 0;
+    state.invertLeft = 0;
+    state.lyingClockLeft = 0;
+    state.cloneLeft = 0;
+    state.runBtnLeft = 0;
+    state.chairDriftLeft = 0;
+    state.badgeRunLeft = 0;
+    state.madnessBannerLeft = 0;
+    stageWrap.classList.remove('madness-invert', 'madness-psyche');
+    el.bossAlert.classList.remove('show');
+    el.reverseAlert.classList.remove('show');
+    el.madnessAlert.classList.remove('show');
+    el.dangerVignette.style.opacity = '0';
+    el.actionBtn.classList.remove('running', 'reversed', 'slacking');
+    el.actionBtn.style.transform = '';
+    el.hudClock.classList.remove('lying');
+    world.bossClone.visible = false;
+  }
+
+  // 触发随机“游戏疯了版”抽象事件
+  function triggerMadnessEvent(lv) {
+    const pool = lv.madnessPool;
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    SoundFX.playMadnessGlitch();
+    state.shakePower = Math.max(state.shakePower, 0.22);
+
+    switch (type) {
+      case 'danmaku':
+        spawnDanmakuWave(7);
+        showMadnessBanner('💬 弹幕护体：老吴来了快退退退！', 3.5);
+        break;
+      case 'tilt':
+        state.camRollTarget = (Math.random() > 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.16);
+        showMadnessBanner('🌀 空间发疯：工位歪了！（红光预警仍正常）', 5.0);
+        setTimeout(() => { if (state.phase === 'PLAYING') state.camRollTarget = 0; }, 5200);
+        break;
+      case 'flip180':
+        state.camRollTarget = Math.PI;
+        showMadnessBanner('🙃 世界颠倒 180°！拿稳手机别晕！', 5.5);
+        setTimeout(() => { if (state.phase === 'PLAYING') state.camRollTarget = 0; }, 5400);
+        break;
+      case 'fov':
+        state.camFovTarget = (window.innerWidth < window.innerHeight ? 45 : 36) + (Math.random() > 0.5 ? 15 : -10);
+        showMadnessBanner('🔭 镜头抽象抽搐：瞳孔地震中...', 4.5);
+        setTimeout(() => {
+          if (state.phase === 'PLAYING') state.camFovTarget = window.innerWidth < window.innerHeight ? 45 : 36;
+        }, 4600);
+        break;
+      case 'invert':
+        state.invertLeft = 5.5;
+        stageWrap.classList.add(Math.random() > 0.45 ? 'madness-invert' : 'madness-psyche');
+        showMadnessBanner('🌈 赛博毒色反转！紧盯红光边缘预警！', 5.5);
+        break;
+      case 'reverse':
+        state.reverseLeft = CONFIG.reverseDuration;
+        el.reverseAlert.classList.add('show');
+        el.actionBtn.classList.add('reversed');
+        showFloatTip('🔀 操作已反转！', '#ff6b81', 50, 32);
+        break;
+      case 'popup':
+        spawnFakePopup();
+        showMadnessBanner('📩 假弹窗突袭！快点关掉拿 ¥20 补偿！', 3.8);
+        break;
+      case 'lyingClock':
+        state.lyingClockLeft = 6.0;
+        el.hudClock.classList.add('lying');
+        showMadnessBanner('⏰ 界面撒谎：时间已经坏掉了！', 5.0);
+        break;
+      case 'clone':
+        state.cloneLeft = 7.0;
+        world.bossClone.visible = true;
+        showMadnessBanner('👥 老板影分身！认准带红光扇区的真身！', 5.5);
+        break;
+      case 'swapCam':
+        state.camSwapLeft = CONFIG.perspectiveDuration;
+        showMadnessBanner('🎥 视角互换：体验老板俯视工位！', 5.5);
+        break;
+      case 'runBtn':
+        state.runBtnLeft = 6.0;
+        el.actionBtn.classList.add('running');
+        showMadnessBanner('🏃 摸鱼按钮长腿跑了！（长按屏幕任意处仍有效）', 5.5);
+        break;
+      case 'chair':
+        state.chairDriftLeft = 4.8;
+        showMadnessBanner('🪑 你的办公椅自己滑走了！', 3.6);
+        break;
+    }
+
+    // 顺带概率让桌边工牌长腿试跑
+    if (Math.random() < lv.badgeRunChance && state.badgeRunLeft <= 0) {
+      state.badgeRunLeft = 3.8;
+    }
+  }
+
+  // ---------- 关卡启动 & 重置 ----------
+  function startLevel(idx) {
+    state.levelIdx = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    const lv = LEVELS[state.levelIdx];
+    clearAllPopupsAndEffects();
+
+    state.phase = 'PLAYING';
+    state.elapsed = 0;
+    state.salary = 0;
+    state.fishCount = 0;
+    state.combo = 1.0;
+    state.slackStreak = 0;
+    state.banwei = 0;
+    state.maxBanwei = 0;
+    state.suspicion = 0;
+    state.rawPressing = false;
+    state.pointerDown = false;
+    state.spaceDown = false;
+    state.isSlacking = false;
+    state.fishTimer = 0;
+    state.shakePower = 0;
+
+    state.bossPhase = 'PATROL';
+    state.bossX = -3.3;
+    state.bossDir = 1;
+    state.bossFormActual = lv.bossForm === 3 ? 0 : lv.bossForm;
+    world.setBossForm(state.bossFormActual);
+    state.bossTimer = randRange(lv.inspectInterval[0] * 0.6, lv.inspectInterval[0]);
+    state.bossPhaseTimer = 0;
+    state.pieTimer = lv.pieInterval;
+    state.madnessTimer = randRange(lv.madnessInterval[0] * 0.65, lv.madnessInterval[0]);
+    state.catWasAngry = false;
+
+    // 重置 3D 实体形态
+    world.resetFishPile();
+    world.setCatAngry(false);
+    world.playerBodyPivot.visible = true;
+    world.qrCube.visible = false;
+    world.playerRoot.position.copy(world.playerBasePos);
+    world.playerRoot.rotation.set(0, 0, 0);
+    world.chairGroup.position.copy(world.chairBasePos);
+    world.chairGroup.rotation.set(0, 0, 0);
+    world.badgeGroup.position.copy(world.badgeHomePos);
+    world.badgeGroup.rotation.set(0, 0, 0);
+    world.badgeLegL.visible = false;
+    world.badgeLegR.visible = false;
+    world.flyingPies.forEach(p => { p.active = false; p.mesh.visible = false; });
+    world.warnSectorMat.opacity = 0;
+    world.warnRingMat.opacity = 0;
+    world.bossSpot.intensity = 0;
+
+    // 切换 UI
+    el.menuOverlay.classList.add('hidden');
+    el.levelsOverlay.classList.add('hidden');
+    el.rankOverlay.classList.add('hidden');
+    el.pauseOverlay.classList.add('hidden');
+    el.resultOverlay.classList.add('hidden');
+    el.posterOverlay.classList.add('hidden');
+    el.hud.classList.remove('hidden');
+
+    el.hudLevel.textContent = `第${lv.id}关 · ${lv.name}`;
+    el.hudTarget.textContent = `/ 目标 ¥${lv.target}`;
+    showFloatTip(`📅 ${lv.name} 开始上班！`, '#4dff9e', 50, 38);
+  }
+
+  function finishGame(won) {
+    if (state.phase === 'GAMEOVER' || state.phase === 'VICTORY') return;
+    clearAllPopupsAndEffects();
+    state.phase = won ? 'VICTORY' : 'GAMEOVER';
+    state.endAnimTime = 0;
+    state.rawPressing = false;
+    state.pointerDown = false;
+    state.spaceDown = false;
+    state.isSlacking = false;
+
+    const lv = LEVELS[state.levelIdx];
+    let stars = 0;
+    if (won) {
+      stars = 1;
+      if (state.salary >= lv.target) stars = 2;
+      if (state.salary >= lv.target * 1.35) stars = 3;
+      SoundFX.playVictory();
+      world.badgeLegL.visible = true;
+      world.badgeLegR.visible = true;
+      showFloatTip('🎉 18:00 下班啦！追工牌跑路！', '#ffd166', 50, 34);
+    } else {
+      SoundFX.playGameOverQR();
+      world.playerBodyPivot.visible = false;
+      world.qrCube.visible = true;
+      world.qrCube.scale.set(0.1, 0.1, 0.1);
+      showFloatTip('📱 滴——您已被优化成二维码！', '#ff4757', 50, 34);
+    }
+
+    SaveStore.recordRun(lv.id, state.salary, stars, won);
+    state.lastSummary = {
+      won, level: lv, salary: state.salary, fish: state.fishCount, maxBanwei: state.maxBanwei, stars
+    };
+
+    // 留出 1.35 秒欣赏“变身3D二维码”或“追长腿工牌下班”过场，再弹结算卡
+    setTimeout(() => {
+      if (state.phase !== 'VICTORY' && state.phase !== 'GAMEOVER') return;
+      const info = getPlayerTitle(won, state.salary, lv.target, state.maxBanwei);
+      el.hud.classList.add('hidden');
+      el.resultHeading.textContent = won ? '🎉 18:00 准点下班！' : '📱 被优化成二维码了！';
+      el.resultStars.textContent = won ? ('★'.repeat(stars) + '☆'.repeat(3 - stars)) : '☠ ☠ ☠';
+      el.resultTitlePill.textContent = `称号：${info.title}`;
+      el.resultQuote.textContent = info.quote;
+      el.resSalary.textContent = `¥${Math.floor(state.salary)}`;
+      el.resFish.textContent = String(state.fishCount);
+      el.resBanwei.textContent = `${Math.round(state.maxBanwei)}%`;
+      el.btnNextLevel.style.display = (won && state.levelIdx < LEVELS.length - 1) ? 'inline-flex' : 'none';
+      el.resultOverlay.classList.remove('hidden');
+    }, 1350);
+  }
+
+  // ---------- 菜单、选关、排行榜渲染 ----------
+  function refreshMenuUI() {
+    const save = SaveStore.get();
+    el.menuCurLv.textContent = String(state.levelIdx + 1);
+    el.nickInput.value = save.nickname || '摸鱼吗喽';
+  }
+
+  function renderLevelsGrid() {
+    const save = SaveStore.get();
+    el.levelGrid.innerHTML = '';
+    LEVELS.forEach((lv, idx) => {
+      const unlocked = lv.id <= save.unlockedLevel;
+      const st = save.stars[lv.id] || 0;
+      const card = document.createElement('div');
+      card.className = `level-item${unlocked ? '' : ' locked'}${idx === state.levelIdx ? ' selected' : ''}`;
+      card.innerHTML = `
+        <div class="lv-head"><span>第${lv.id}关</span><span class="lv-stars">${unlocked ? ('★'.repeat(st) + '☆'.repeat(3 - st)) : '🔒'}</span></div>
+        <div class="lv-name">${lv.name}</div>
+        <div class="lv-meta">时长 ${lv.duration}s · 目标 ¥${lv.target}</div>
+      `;
+      if (unlocked) {
+        card.addEventListener('click', () => {
+          SoundFX.unlock();
+          startLevel(idx);
+        });
+      }
+      el.levelGrid.appendChild(card);
+    });
+  }
+
+  function renderLeaderboard() {
+    const rows = SaveStore.getLeaderboard();
+    el.rankList.innerHTML = '';
+    rows.forEach((r, i) => {
+      const div = document.createElement('div');
+      div.className = `rank-row${r.isPlayer ? ' is-player' : ''}`;
+      const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`;
+      div.innerHTML = `
+        <div class="rank-num">${medal}</div>
+        <div class="rank-name">${r.name}<span class="rank-tag">${r.tag}</span></div>
+        <div class="rank-score">¥${r.score}</div>
+      `;
+      el.rankList.appendChild(div);
+    });
+  }
+
+  function returnToMenu() {
+    clearAllPopupsAndEffects();
+    state.phase = 'MENU';
+    world.playerBodyPivot.visible = true;
+    world.qrCube.visible = false;
+    world.playerRoot.position.copy(world.playerBasePos);
+    world.playerRoot.rotation.set(0, 0, 0);
+    world.badgeGroup.position.copy(world.badgeHomePos);
+    world.badgeLegL.visible = false;
+    world.badgeLegR.visible = false;
+    world.setCatAngry(false);
+    world.warnSectorMat.opacity = 0;
+    world.warnRingMat.opacity = 0;
+    world.bossSpot.intensity = 0;
+    el.hud.classList.add('hidden');
+    el.pauseOverlay.classList.add('hidden');
+    el.resultOverlay.classList.add('hidden');
+    el.posterOverlay.classList.add('hidden');
+    el.menuOverlay.classList.remove('hidden');
+    refreshMenuUI();
+  }
+
+  // ---------- 统一输入绑定（PC 鼠标/空格 + 移动端触摸） ----------
+  function syncInput() {
+    state.rawPressing = state.pointerDown || state.spaceDown;
+    const reversed = state.reverseLeft > 0;
+    state.isSlacking = reversed ? !state.rawPressing : state.rawPressing;
+  }
+
+  function onStagePointerDown(e) {
+    if (state.phase !== 'PLAYING') return;
+    if (e.target.closest('button') && e.target.closest('button') !== el.actionBtn) return;
+    if (e.target.closest('.fake-popup') || e.target.closest('.overlay')) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    SoundFX.unlock();
+    state.pointerDown = true;
+    syncInput();
+  }
+
+  function onStagePointerUp() {
+    if (!state.pointerDown) return;
+    state.pointerDown = false;
+    syncInput();
+  }
+
+  window.addEventListener('pointerdown', onStagePointerDown, { passive: true });
+  window.addEventListener('pointerup', onStagePointerUp, { passive: true });
+  window.addEventListener('pointercancel', onStagePointerUp, { passive: true });
+  window.addEventListener('blur', () => {
+    state.pointerDown = false;
+    state.spaceDown = false;
+    syncInput();
+  });
+  window.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      if (state.phase === 'PLAYING') {
+        e.preventDefault();
+        SoundFX.unlock();
+        state.spaceDown = true;
+        syncInput();
+      }
+    } else if (e.code === 'Escape') {
+      if (state.phase === 'PLAYING') {
+        state.phase = 'PAUSED';
+        el.pauseOverlay.classList.remove('hidden');
+      } else if (state.phase === 'PAUSED') {
+        state.phase = 'PLAYING';
+        el.pauseOverlay.classList.add('hidden');
+      }
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') {
+      state.spaceDown = false;
+      syncInput();
+    }
+  });
+
+  // UI 按钮事件
+  document.getElementById('btn-start').addEventListener('click', () => {
+    SoundFX.unlock();
+    startLevel(state.levelIdx);
+  });
+  document.getElementById('btn-levels').addEventListener('click', () => {
+    renderLevelsGrid();
+    el.levelsOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-levels-close').addEventListener('click', () => el.levelsOverlay.classList.add('hidden'));
+  document.getElementById('btn-rank').addEventListener('click', () => {
+    refreshMenuUI();
+    renderLeaderboard();
+    el.rankOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-rank-close').addEventListener('click', () => el.rankOverlay.classList.add('hidden'));
+  document.getElementById('btn-save-nick').addEventListener('click', () => {
+    SaveStore.setNickname(el.nickInput.value);
+    renderLeaderboard();
+    showFloatTip('已更新工位花名', '#4dff9e', 50, 30);
+  });
+
+  el.btnMute.addEventListener('click', e => {
+    e.stopPropagation();
+    const m = !SoundFX.isMuted();
+    SoundFX.setMuted(m);
+    el.btnMute.textContent = m ? '🔇' : '🔊';
+  });
+
+  document.getElementById('btn-pause').addEventListener('click', e => {
+    e.stopPropagation();
+    if (state.phase === 'PLAYING') {
+      state.phase = 'PAUSED';
+      state.pointerDown = false;
+      state.spaceDown = false;
+      syncInput();
+      el.pauseOverlay.classList.remove('hidden');
+    }
+  });
+  document.getElementById('btn-resume').addEventListener('click', () => {
+    state.phase = 'PLAYING';
+    el.pauseOverlay.classList.add('hidden');
+  });
+  document.getElementById('btn-restart-pause').addEventListener('click', () => startLevel(state.levelIdx));
+  document.getElementById('btn-quit-menu').addEventListener('click', returnToMenu);
+
+  el.btnNextLevel.addEventListener('click', () => startLevel(state.levelIdx + 1));
+  document.getElementById('btn-retry').addEventListener('click', () => startLevel(state.levelIdx));
+  document.getElementById('btn-res-menu').addEventListener('click', returnToMenu);
+
+  document.getElementById('btn-make-poster').addEventListener('click', () => {
+    if (!state.lastSummary) return;
+    // 立刻渲染一帧最新 3D 场景，确保截图清晰
+    world.renderer.render(world.scene, world.camera);
+    state.lastPosterUrl = generateSharePoster(canvas, state.lastSummary);
+    el.posterImg.src = state.lastPosterUrl;
+    el.posterOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-poster').addEventListener('click', () => el.posterOverlay.classList.add('hidden'));
+  document.getElementById('btn-download-poster').addEventListener('click', () => {
+    if (!state.lastPosterUrl) return;
+    const a = document.createElement('a');
+    a.href = state.lastPosterUrl;
+    a.download = `摸鱼战绩_第${state.lastSummary.level.id}关_¥${Math.floor(state.lastSummary.salary)}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+
+  // 窗口自适应
+  function handleResize() {
+    world.resize();
+    state.camFovTarget = window.innerWidth < window.innerHeight ? 45 : 36;
+  }
+  window.addEventListener('resize', handleResize);
+  handleResize();
+
+  // ---------- 8. 主渲染与逻辑帧更新 ----------
+  let prevTime = performance.now();
+  const tmpColor = new THREE.Color();
+  const tmpPos = new THREE.Vector3();
+  const tmpLook = new THREE.Vector3();
+
+  function updateHUD(lv) {
+    el.hudSalary.textContent = `¥${Math.floor(state.salary)}`;
+    el.hudFish.textContent = String(state.fishCount);
+    el.hudCombo.textContent = `x${state.combo.toFixed(1)}`;
+
+    // 时钟 09:00 -> 18:00（撒谎事件时乱跳）
+    const progress = Math.min(1, state.elapsed / lv.duration);
+    if (state.lyingClockLeft > 0) {
+      const lies = ['25:61', '老吴:老吴', '99:99', '周一:∞', '00:00'];
+      el.hudClock.textContent = lies[Math.floor(state.totalTime * 6) % lies.length];
+      el.hudClockSub.textContent = '系统时间被老板改了';
+    } else {
+      const totalMins = Math.floor(progress * 540);
+      const hh = 9 + Math.floor(totalMins / 60);
+      const mm = totalMins % 60;
+      el.hudClock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+      const remSec = Math.max(0, Math.ceil(lv.duration - state.elapsed));
+      el.hudClockSub.textContent = `距下班 ${remSec}s`;
+    }
+
+    el.banweiFill.style.width = `${state.banwei.toFixed(1)}%`;
+    el.banweiNum.textContent = `${Math.round(state.banwei)}%`;
+    el.suspFill.style.width = `${state.suspicion.toFixed(1)}%`;
+    el.suspNum.textContent = `${Math.round(state.suspicion)}%`;
+
+    // 底部大按钮状态与文案
+    const reversed = state.reverseLeft > 0;
+    el.actionBtn.classList.toggle('slacking', state.isSlacking);
+    if (state.isSlacking) {
+      el.actionIcon.textContent = '🐟';
+      el.actionText.textContent = reversed ? '松手摸鱼中！（反转）' : '正在疯狂摸咸鱼！';
+      el.actionSub.textContent = state.banwei > 65 ? '疯狂洗掉班味中...' : '金色小鱼干源源不断';
+    } else {
+      el.actionIcon.textContent = '💻';
+      el.actionText.textContent = reversed ? '按住装忙中！（反转）' : '按住摸鱼 · 松手装忙';
+      el.actionSub.textContent = '高频抽搐敲击 Excel';
+    }
+
+    // 按钮长腿逃跑左右横跳
+    if (state.runBtnLeft > 0) {
+      const dx = Math.sin(state.totalTime * 6.8) * Math.min(82, window.innerWidth * 0.2);
+      el.actionBtn.style.transform = `translateX(${dx.toFixed(1)}px)${state.isSlacking ? ' scale(0.93,1.07)' : ''}`;
+    } else {
+      el.actionBtn.style.transform = '';
+    }
+
+    // 反转倒计时
+    if (state.reverseLeft > 0) {
+      el.reverseAlert.textContent = `🔀 操作反转！按住=装忙 / 松手=摸鱼 (${state.reverseLeft.toFixed(1)}s)`;
+    }
+  }
+
+  function updatePlayingLogic(dt) {
+    const lv = LEVELS[state.levelIdx];
+    state.elapsed += dt;
+    if (state.elapsed >= lv.duration) {
+      finishGame(true);
+      return;
+    }
+
+    // 第6关周末加班地狱：3种形态老板每 30 秒轮番进化
+    if (lv.bossForm === 3) {
+      const targetForm = Math.floor(state.elapsed / 32) % 3;
+      if (targetForm !== state.bossFormActual) {
+        state.bossFormActual = targetForm;
+        world.setBossForm(targetForm);
+        SoundFX.playMadnessGlitch();
+        const names = ['画饼老板', 'PPT巨人', '周一本身'];
+        showFloatTip(`⚡ 老板进化：${names[targetForm]}！`, '#ff6b81', 50, 28);
+      }
+    }
+
+    // 发疯事件计时器衰减
+    if (state.reverseLeft > 0) {
+      state.reverseLeft = Math.max(0, state.reverseLeft - dt);
+      if (state.reverseLeft === 0) {
+        el.reverseAlert.classList.remove('show');
+        el.actionBtn.classList.remove('reversed');
+        syncInput();
+      }
+    }
+    if (state.invertLeft > 0) {
+      state.invertLeft = Math.max(0, state.invertLeft - dt);
+      if (state.invertLeft === 0) stageWrap.classList.remove('madness-invert', 'madness-psyche');
+    }
+    if (state.lyingClockLeft > 0) {
+      state.lyingClockLeft = Math.max(0, state.lyingClockLeft - dt);
+      if (state.lyingClockLeft === 0) el.hudClock.classList.remove('lying');
+    }
+    if (state.cloneLeft > 0) {
+      state.cloneLeft = Math.max(0, state.cloneLeft - dt);
+      if (state.cloneLeft === 0) world.bossClone.visible = false;
+    }
+    if (state.camSwapLeft > 0) state.camSwapLeft = Math.max(0, state.camSwapLeft - dt);
+    if (state.runBtnLeft > 0) {
+      state.runBtnLeft = Math.max(0, state.runBtnLeft - dt);
+      if (state.runBtnLeft === 0) el.actionBtn.classList.remove('running');
+    }
+    if (state.chairDriftLeft > 0) state.chairDriftLeft = Math.max(0, state.chairDriftLeft - dt);
+    if (state.badgeRunLeft > 0) state.badgeRunLeft = Math.max(0, state.badgeRunLeft - dt);
+    if (state.madnessBannerLeft > 0) {
+      state.madnessBannerLeft = Math.max(0, state.madnessBannerLeft - dt);
+      if (state.madnessBannerLeft === 0) el.madnessAlert.classList.remove('show');
+    }
+
+    // 班味越高，抽象发疯冷却越快
+    const madnessRate = 1 + (state.banwei / 100) * 0.45;
+    state.madnessTimer -= dt * madnessRate;
+    if (state.madnessTimer <= 0) {
+      triggerMadnessEvent(lv);
+      state.madnessTimer = randRange(lv.madnessInterval[0], lv.madnessInterval[1]);
+    }
+
+    // ---------- 老板巡逻 & 影子红光先行 AI ----------
+    state.pieTimer -= dt;
+    if (state.pieTimer <= 0 && state.bossFormActual === 0) {
+      state.pieTimer = lv.pieInterval * randRange(0.8, 1.25);
+      world.spawnFlyingPie();
+      SoundFX.playLaoWuVoice();
+      showFloatTip('🥧 老吴向你扔了一张大饼！', '#ffd166', 50, 26);
+    }
+
+    let warnIntensity = 0; // 0..1 控制地面红光扇区、哈基米炸毛和屏幕边缘红光
+    if (state.bossPhase === 'PATROL') {
+      state.bossX += state.bossDir * lv.bossSpeed * dt;
+      if (state.bossX > 3.55) { state.bossX = 3.55; state.bossDir = -1; }
+      if (state.bossX < -3.55) { state.bossX = -3.55; state.bossDir = 1; }
+      world.bossRoot.rotation.y = lerp(world.bossRoot.rotation.y, state.bossDir > 0 ? Math.PI * 0.48 : -Math.PI * 0.48, dt * 6);
+
+      state.bossTimer -= dt;
+      if (state.bossTimer <= 0 && Math.abs(state.bossX) < 2.2) {
+        state.bossPhase = 'WARN';
+        state.bossPhaseTimer = lv.warnTime;
+        SoundFX.playBossAlert();
+      }
+      // 巡逻靠近工位时有微弱红影提示
+      const prox = Math.max(0, 1 - Math.abs(state.bossX) / 2.6);
+      warnIntensity = prox * 0.16;
+    } else if (state.bossPhase === 'WARN') {
+      // 影子先到！老板一边向工位正后方移动转身，地面扇形红光迅速拉长变亮
+      state.bossX = lerp(state.bossX, 0.15, dt * 2.8);
+      world.bossRoot.rotation.y = lerp(world.bossRoot.rotation.y, 0, dt * 5.2);
+      state.bossPhaseTimer -= dt;
+      const p = 1 - Math.max(0, state.bossPhaseTimer / lv.warnTime);
+      warnIntensity = 0.28 + p * 0.62;
+      if (state.bossPhaseTimer <= 0) {
+        state.bossPhase = 'INSPECT';
+        state.bossPhaseTimer = lv.inspectHold;
+      }
+    } else if (state.bossPhase === 'INSPECT') {
+      // 老板正对工位死亡凝视！
+      state.bossX = lerp(state.bossX, 0.15, dt * 4);
+      world.bossRoot.rotation.y = lerp(world.bossRoot.rotation.y, 0, dt * 8);
+      state.bossPhaseTimer -= dt;
+      warnIntensity = 1.0;
+      if (state.bossPhaseTimer <= 0) {
+        // 30% 概率来一记“假转身回马枪”增加心跳刺激感
+        if (Math.random() < 0.25 && state.levelIdx >= 2) {
+          state.bossPhase = 'WARN';
+          state.bossPhaseTimer = lv.warnTime * 0.8;
+          showFloatTip('⚠️ 老吴杀了个回马枪！', '#ff4757', 50, 30);
+          SoundFX.playBossAlert();
+        } else {
+          state.bossPhase = 'PATROL';
+          state.bossDir = Math.random() > 0.5 ? 1 : -1;
+          state.bossTimer = randRange(lv.inspectInterval[0], lv.inspectInterval[1]);
+          if (!state.isSlacking) showFloatTip('✅ 瞒天过海！继续摸鱼', '#4dff9e', 50, 38);
+        }
+      }
+    }
+
+    world.bossRoot.position.x = state.bossX;
+
+    // 地面红光警戒扇区（始终高亮清晰，绝不参与变形）
+    const sectorScale = 0.45 + warnIntensity * 0.65;
+    world.warnSector.scale.set(sectorScale, 1, sectorScale);
+    world.warnRing.scale.set(sectorScale, 1, sectorScale);
+    const pulse = state.bossPhase === 'INSPECT' ? (0.85 + Math.sin(state.totalTime * 18) * 0.15) : 1;
+    world.warnSectorMat.opacity = warnIntensity * 0.42 * pulse;
+    world.warnRingMat.opacity = warnIntensity * 0.92 * pulse;
+    world.bossSpot.intensity = warnIntensity * 14 * pulse;
+
+    // 哈基米炸毛预警 & 顶部红框警告
+    const bossDangerous = state.bossPhase === 'WARN' || state.bossPhase === 'INSPECT';
+    if (bossDangerous !== state.catWasAngry) {
+      state.catWasAngry = bossDangerous;
+      world.setCatAngry(bossDangerous);
+      if (bossDangerous) SoundFX.playHajimiHiss();
+    }
+    el.bossAlert.classList.toggle('show', bossDangerous);
+    el.bossAlert.textContent = state.bossPhase === 'INSPECT'
+      ? '🚨 老板正在死盯工位！快装忙！！'
+      : '⚠️ 老板红光逼近！哈基米哈气了！';
+    el.dangerVignette.style.opacity = bossDangerous ? String((0.35 + warnIntensity * 0.6) * pulse) : '0';
+
+    // ---------- 核心数值结算（工资 / 班味 / 怀疑） ----------
+    if (state.isSlacking) {
+      state.slackStreak += dt;
+      // 刀尖摸鱼加成：预警时还敢摸给双倍刺激，平时随连击渐升
+      const riskBonus = state.bossPhase === 'WARN' ? 1.5 : 1.0;
+      state.combo = Math.min(2.5, 1 + state.slackStreak * 0.08) * riskBonus;
+      const banweiPenalty = state.banwei >= 98 ? 0.65 : 1.0;
+      state.salary += CONFIG.baseSalaryRate * state.combo * banweiPenalty * dt;
+      state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropSlack * dt);
+
+      // 吐出 3D 金色小鱼干 + 噗叽音效
+      state.fishTimer += dt;
+      if (state.fishTimer >= CONFIG.fishInterval) {
+        state.fishTimer -= CONFIG.fishInterval;
+        world.spawnGoldFish(state.fishCount);
+        state.fishCount++;
+        SoundFX.playSquish();
+      }
+
+      // 被红光抓包怀疑值飙升！
+      if (state.bossPhase === 'INSPECT') {
+        state.suspicion += CONFIG.suspicionRiseCaught * dt;
+        state.shakePower = Math.max(state.shakePower, 0.25);
+      } else if (state.bossPhase === 'WARN') {
+        state.suspicion += CONFIG.suspicionRiseNear * dt;
+      }
+    } else {
+      state.slackStreak = 0;
+      state.combo = 1.0;
+      state.banwei = Math.min(100, state.banwei + CONFIG.banweiRiseBusy * dt);
+      state.maxBanwei = Math.max(state.maxBanwei, state.banwei);
+      const dropBoost = state.bossPhase === 'INSPECT' ? 1.35 : 1.0;
+      state.suspicion = Math.max(0, state.suspicion - CONFIG.suspicionDropBusy * dropBoost * dt);
+
+      // 高频敲击机械键盘音效
+      state.keySoundTimer += dt;
+      if (state.keySoundTimer >= 0.095) {
+        state.keySoundTimer = 0;
+        SoundFX.playKeyTap();
+      }
+    }
+
+    // 没关的假弹窗持续拉高怀疑值
+    if (state.activePopups > 0) {
+      state.suspicion += state.activePopups * CONFIG.suspicionPopupTick * dt;
+    }
+
+    state.suspicion = Math.min(100, Math.max(0, state.suspicion));
+    if (state.suspicion >= 100) {
+      finishGame(false);
+      return;
+    }
+
+    updateHUD(lv);
+  }
+
+  function updateVisualAnimations(dt) {
+    const t = state.totalTime;
+    const activePlay = state.phase === 'PLAYING';
+    const menuDemo = state.phase === 'MENU';
+    const slacking = activePlay ? state.isSlacking : (menuDemo && Math.sin(t * 0.7) > 0.15);
+
+    // 1. 班味空气感雾效（冷灰 -> 毒绿平滑渐变）
+    const bwNorm = state.banwei / 100;
+    tmpColor.copy(world.baseBgColor).lerp(world.toxicBgColor, bwNorm);
+    world.scene.background.copy(tmpColor);
+    world.scene.fog.color.copy(tmpColor);
+    world.scene.fog.density = lerp(CONFIG.fogBaseDensity, CONFIG.fogMaxDensity, bwNorm);
+
+    // 2. 抽屉平滑滑出 + 3D 咸鱼高频扭动张嘴
+    const targetDrawerZ = slacking ? 0.92 : 0.06;
+    world.drawerGroup.position.z = lerp(world.drawerGroup.position.z, targetDrawerZ, Math.min(1, dt * 11));
+    if (slacking) {
+      world.saltedFish.rotation.y = Math.sin(t * 26) * 0.34;
+      world.saltedFish.rotation.z = Math.cos(t * 22) * 0.18;
+      world.saltedFish.position.y = 0.24 + Math.abs(Math.sin(t * 16)) * 0.08;
+      world.fishTail.rotation.y = Math.sin(t * 32) * 0.55;
+      const mouthScale = 1 + Math.abs(Math.sin(t * 15)) * 0.65;
+      world.fishMouth.scale.set(mouthScale, mouthScale, 1);
+    } else {
+      world.saltedFish.rotation.y = lerp(world.saltedFish.rotation.y, 0, dt * 6);
+      world.saltedFish.rotation.z = lerp(world.saltedFish.rotation.z, 0, dt * 6);
+      world.saltedFish.position.y = lerp(world.saltedFish.position.y, 0.24, dt * 6);
+      world.fishMouth.scale.set(1, 1, 1);
+    }
+
+    // 3. 主角显示器头吗喽弹性动画（摸鱼伸右手入抽屉 vs 装忙双手抽搐敲键盘）
+    if (state.phase === 'GAMEOVER') {
+      state.endAnimTime += dt;
+      const s = Math.min(1, world.qrCube.scale.x + dt * 3.8);
+      world.qrCube.scale.set(s, s, s);
+      world.qrCube.rotation.y += dt * 1.9;
+      world.qrCube.rotation.x = Math.sin(t * 2.5) * 0.22;
+      world.qrCube.position.y = 1.05 + Math.sin(t * 4) * 0.12;
+    } else if (state.phase === 'VICTORY') {
+      state.endAnimTime += dt;
+      // 追着长腿工牌逃跑下班！
+      const runX = Math.min(4.8, state.endAnimTime * 2.3);
+      world.badgeGroup.position.set(world.badgeHomePos.x + runX + 1.1, 0.45 + Math.abs(Math.sin(t * 22)) * 0.18, 1.35);
+      world.badgeLegL.rotation.x = Math.sin(t * 26) * 0.9;
+      world.badgeLegR.rotation.x = -Math.sin(t * 26) * 0.9;
+
+      world.playerRoot.position.set(world.playerBasePos.x + runX, 0.5 + Math.abs(Math.sin(t * 18)) * 0.25, 1.4);
+      world.playerRoot.rotation.y = Math.PI * 0.5;
+      world.leftArm.rotation.x = Math.sin(t * 20) * 0.9;
+      world.rightArm.rotation.x = -Math.sin(t * 20) * 0.9;
+      world.monitorCtrl.draw('slacking', t, 0);
+    } else {
+      const squash = slacking ? (1 + Math.sin(t * 14) * 0.045) : (1 + Math.sin(t * 24) * 0.025);
+      world.playerBodyPivot.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+      world.tailPivot.rotation.z = Math.sin(t * (slacking ? 10 : 4)) * 0.35;
+
+      // 头面向镜头斜前方便看清屏幕，摸鱼时微歪头晃脑，装忙时认真点头
+      const headRotY = slacking ? (0.48 + Math.sin(t * 6) * 0.14) : (0.36 + Math.sin(t * 18) * 0.04);
+      const headRotX = slacking ? (-0.08 + Math.cos(t * 8) * 0.06) : (0.14 + Math.abs(Math.sin(t * 22)) * 0.06);
+      world.headPivot.rotation.y = lerp(world.headPivot.rotation.y, headRotY, dt * 10);
+      world.headPivot.rotation.x = lerp(world.headPivot.rotation.x, headRotX, dt * 10);
+
+      if (slacking) {
+        // 右手伸向右侧摸鱼抽屉疯狂rua咸鱼，左手悠闲托腮摆动
+        world.playerBodyPivot.rotation.y = lerp(world.playerBodyPivot.rotation.y, -0.44, dt * 9);
+        world.rightArm.rotation.x = lerp(world.rightArm.rotation.x, -0.52 + Math.sin(t * 22) * 0.16, dt * 14);
+        world.rightArm.rotation.y = lerp(world.rightArm.rotation.y, -1.12, dt * 12);
+        world.rightArm.rotation.z = lerp(world.rightArm.rotation.z, 0.36 + Math.cos(t * 22) * 0.12, dt * 14);
+        world.leftArm.rotation.x = lerp(world.leftArm.rotation.x, 0.45 + Math.sin(t * 5) * 0.08, dt * 10);
+        world.leftArm.rotation.y = lerp(world.leftArm.rotation.y, 0.15, dt * 10);
+        world.leftArm.rotation.z = lerp(world.leftArm.rotation.z, -0.18, dt * 10);
+      } else {
+        // 双手在机械键盘上高频抽搐敲击
+        world.playerBodyPivot.rotation.y = lerp(world.playerBodyPivot.rotation.y, 0.05, dt * 10);
+        world.leftArm.rotation.x = -0.1 + Math.sin(t * 38) * 0.18;
+        world.leftArm.rotation.y = lerp(world.leftArm.rotation.y, 0.12, dt * 12);
+        world.leftArm.rotation.z = lerp(world.leftArm.rotation.z, 0.05, dt * 12);
+        world.rightArm.rotation.x = -0.1 + Math.cos(t * 42) * 0.18;
+        world.rightArm.rotation.y = lerp(world.rightArm.rotation.y, -0.12, dt * 12);
+        world.rightArm.rotation.z = lerp(world.rightArm.rotation.z, -0.05, dt * 12);
+      }
+
+      // 动态更新 CRT 显示器屏幕贴图 & 反射光颜色
+      const dangerMode = activePlay && (state.bossPhase === 'WARN' || state.bossPhase === 'INSPECT') && state.isSlacking;
+      const scrMode = dangerMode ? 'warning' : (slacking ? 'slacking' : 'busy');
+      world.monitorCtrl.draw(scrMode, t, state.banwei);
+      if (scrMode === 'warning') {
+        world.screenGlowLight.color.setHex(0xff2e4c);
+        world.screenGlowLight.intensity = 4.2;
+      } else if (scrMode === 'slacking') {
+        world.screenGlowLight.color.setHex(0x4dff9e);
+        world.screenGlowLight.intensity = 3.2;
+      } else {
+        world.screenGlowLight.color.setHex(state.banwei > 70 ? 0x4ade80 : 0xbae6fd);
+        world.screenGlowLight.intensity = 2.0;
+      }
+      world.kbKeysMat.emissive.setHSL((t * 0.12) % 1, 0.78, 0.55);
+
+      // 棘背龙发光绿色锯齿背鳍 + 班味雾气粒子（班味 >= 55% 开始动态长出）
+      const finFactor = Math.max(0, Math.min(1, (state.banwei - 52) / 42));
+      world.dorsalFins.forEach((fin, idx) => {
+        fin.visible = finFactor > 0.02;
+        if (fin.visible) {
+          const pulseScale = 1 + Math.sin(t * 8 + idx) * 0.12;
+          fin.scale.set(0.48, finFactor * 1.15 * pulseScale, 0.92);
+        }
+      });
+      world.banweiParticles.forEach(p => {
+        p.mesh.visible = bwNorm > 0.35;
+        if (p.mesh.visible) {
+          p.y = (p.y + dt * p.speed * (0.6 + bwNorm)) % 2.15;
+          p.angle += dt * 1.1;
+          p.mesh.position.set(Math.cos(p.angle) * p.radius, p.y, Math.sin(p.angle) * p.radius);
+          p.mesh.rotation.y += dt * 3;
+          const sc = Math.sin((p.y / 2.15) * Math.PI) * bwNorm * 1.25;
+          p.mesh.scale.setScalar(Math.max(0.01, sc));
+        }
+      });
+    }
+
+    // 4. 3D 金色小鱼干抛物线飞入桌角堆叠
+    world.goldFishPool.forEach(f => {
+      if (!f.active || !f.flying) return;
+      f.t += dt * 2.15;
+      if (f.t >= 1) {
+        f.t = 1;
+        f.flying = false;
+        f.mesh.position.copy(f.end);
+        f.mesh.rotation.set(0.15, f.mesh.rotation.y, 0.1);
+        SoundFX.playFishDrop();
+      } else {
+        f.mesh.position.lerpVectors(f.start, f.end, f.t);
+        f.mesh.position.y += Math.sin(f.t * Math.PI) * 1.25;
+        f.mesh.rotation.x += f.rotSpeed.x * dt;
+        f.mesh.rotation.y += f.rotSpeed.y * dt;
+      }
+    });
+
+    // 5. 老板飞出的 3D 黄色大饼
+    world.flyingPies.forEach(p => {
+      if (!p.active) return;
+      p.t += dt * 0.78;
+      if (p.t >= 1) {
+        p.active = false;
+        p.mesh.visible = false;
+      } else {
+        p.mesh.position.lerpVectors(p.start, p.end, p.t);
+        p.mesh.position.y += Math.sin(p.t * Math.PI) * 0.9;
+        p.mesh.rotation.y += dt * 11;
+        p.mesh.rotation.z = Math.sin(t * 10) * 0.28;
+      }
+    });
+
+    // 6. 老板 3 形态细节动画（PPT切页、周一乌云翻滚闪电、全息分身巡逻）
+    if (menuDemo) {
+      world.bossRoot.position.x = Math.sin(t * 0.45) * 2.6;
+      world.bossRoot.rotation.y = Math.cos(t * 0.45) > 0 ? Math.PI * 0.48 : -Math.PI * 0.48;
+    }
+    world.bossRoot.position.y = Math.abs(Math.sin(t * 6.5)) * (state.bossPhase === 'PATROL' || menuDemo ? 0.08 : 0.02);
+
+    if (state.bossFormActual === 1) {
+      state.pptSlideTimer += dt;
+      if (state.pptSlideTimer >= 2.2) {
+        state.pptSlideTimer = 0;
+        state.pptSlideIdx++;
+        world.pptCtrl.draw(state.pptSlideIdx);
+      }
+    } else if (state.bossFormActual === 2) {
+      world.cloudPuffs.forEach((m, i) => {
+        m.rotation.y += dt * (0.8 + i * 0.2);
+        m.position.y += Math.sin(t * 4 + i) * 0.0025;
+      });
+      const flash = Math.sin(t * 19) > 0.86;
+      world.lightningBolt.visible = flash;
+      world.stormLight.intensity = flash ? 14 : 0;
+    }
+
+    if (world.bossClone.visible) {
+      world.bossClone.position.x = -state.bossX;
+      world.bossClone.rotation.y = -world.bossRoot.rotation.y;
+      world.bossClone.position.y = Math.sin(t * 12) * 0.12;
+    }
+
+    // 7. 会自己滑走的办公椅
+    const targetChairX = state.chairDriftLeft > 0 ? -1.15 : world.chairBasePos.x;
+    const targetChairZ = state.chairDriftLeft > 0 ? 2.25 : world.chairBasePos.z;
+    const targetChairRot = state.chairDriftLeft > 0 ? 0.85 : 0;
+    world.chairGroup.position.x = lerp(world.chairGroup.position.x, targetChairX, dt * 3.5);
+    world.chairGroup.position.z = lerp(world.chairGroup.position.z, targetChairZ, dt * 3.5);
+    world.chairGroup.rotation.y = lerp(world.chairGroup.rotation.y, targetChairRot, dt * 3.5);
+
+    // 8. 卷王陀螺：高速旋转并随时间浮空！
+    const spinSpeed = 12 + Math.min(28, state.elapsed * 0.45);
+    world.spinnerGroup.rotation.y += dt * spinSpeed;
+    const hoverHeight = 1.48 + Math.min(0.85, state.elapsed * 0.012) + Math.sin(t * 4.5) * 0.09;
+    world.spinnerGroup.position.y = hoverHeight;
+    world.spinRing.scale.setScalar(1 + Math.sin(t * 8) * 0.08);
+
+    // 9. 摸鱼搭子哈基米：平时悠闲摇尾，老板靠近拱背炸毛+跳动红叹号
+    if (state.catWasAngry) {
+      world.catBody.scale.set(1.18, 1.32, 0.92); // 拱背炸毛膨胀
+      world.catGroup.position.y = 1.24 + Math.abs(Math.sin(t * 18)) * 0.1;
+      world.catTail.rotation.x = -0.05; // 尾巴竖直炸毛
+      world.catAlertMark.position.y = 0.82 + Math.sin(t * 16) * 0.07;
+      world.catAlertMark.rotation.y += dt * 4;
+    } else {
+      world.catBody.scale.lerp(new THREE.Vector3(1, 1, 1), dt * 8);
+      world.catGroup.position.y = lerp(world.catGroup.position.y, 1.22, dt * 8);
+      world.catTail.rotation.x = -0.55;
+      world.catTail.rotation.z = Math.sin(t * 4.2) * 0.32;
+    }
+
+    // 10. 桌边长腿工牌（随机试跑事件）
+    if (state.phase !== 'VICTORY') {
+      if (state.badgeRunLeft > 0) {
+        world.badgeLegL.visible = true;
+        world.badgeLegR.visible = true;
+        const p = Math.sin((1 - state.badgeRunLeft / 3.8) * Math.PI);
+        world.badgeGroup.position.set(world.badgeHomePos.x + p * 2.1, 0.42 + Math.abs(Math.sin(t * 24)) * 0.14, world.badgeHomePos.z + p * 0.5);
+        world.badgeLegL.rotation.x = Math.sin(t * 26) * 0.95;
+        world.badgeLegR.rotation.x = -Math.sin(t * 26) * 0.95;
+      } else {
+        world.badgeLegL.visible = false;
+        world.badgeLegR.visible = false;
+        world.badgeGroup.position.lerp(world.badgeHomePos, dt * 8);
+        world.badgeGroup.rotation.z = Math.sin(t * 2.2) * 0.06;
+      }
+    }
+
+    // 11. 微缩景观轻微呼吸 + 镜头插值（含空间发疯/互换视角/失败拉近二维码）
+    world.diorama.position.y = Math.sin(t * 1.35) * 0.045;
+
+    if (state.phase === 'GAMEOVER') {
+      tmpPos.set(1.65, 2.55, 3.85);
+      tmpLook.set(0, 1.55, 1.2);
+    } else if (state.phase === 'VICTORY') {
+      tmpPos.set(5.6, 5.2, 7.6);
+      tmpLook.copy(world.playerRoot.position).add(new THREE.Vector3(0.5, 0.8, 0));
+    } else if (state.camSwapLeft > 0) {
+      // 互换视角：切换到老板过道背后俯视工位！
+      tmpPos.set(state.bossX * 0.65, 3.6, -4.4);
+      tmpLook.set(0, 1.15, 1.15);
+    } else {
+      // 默认 3/4 微缩玩具呼吸镜头
+      tmpPos.copy(world.camBasePos);
+      tmpPos.x += Math.sin(t * 0.55) * 0.22;
+      tmpPos.y += Math.cos(t * 0.72) * 0.14;
+      tmpLook.copy(world.camBaseLook);
+    }
+
+    // 震动叠加
+    if (state.shakePower > 0.005) {
+      tmpPos.x += (Math.random() - 0.5) * state.shakePower;
+      tmpPos.y += (Math.random() - 0.5) * state.shakePower;
+      state.shakePower = Math.max(0, state.shakePower - dt * 0.85);
+    }
+
+    world.camera.position.lerp(tmpPos, Math.min(1, dt * 4.5));
+    world.camera.lookAt(tmpLook);
+
+    // FOV & 镜头倾斜/180°翻转平滑插值
+    state.camFovCur = lerp(state.camFovCur, state.camFovTarget, Math.min(1, dt * 4.2));
+    if (Math.abs(world.camera.fov - state.camFovCur) > 0.05) {
+      world.camera.fov = state.camFovCur;
+      world.camera.updateProjectionMatrix();
+    }
+    state.camRollCur = lerp(state.camRollCur, state.camRollTarget, Math.min(1, dt * 3.8));
+    if (Math.abs(state.camRollCur) > 0.001) {
+      world.camera.rotateZ(state.camRollCur);
+    }
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+    prevTime = now;
+
+    if (state.phase !== 'PAUSED') {
+      state.totalTime += dt;
+      if (state.phase === 'PLAYING') {
+        updatePlayingLogic(dt);
+      }
+      updateVisualAnimations(dt);
+    }
+
+    world.renderer.render(world.scene, world.camera);
+  }
+
+  // 初始化完成，淡出 Loading 遮罩，立刻展示活生生的 3D 办公室主界面！
+  refreshMenuUI();
+  el.loading.classList.add('hidden');
+  requestAnimationFrame(animate);
+};
+
+// 如果 Three.js 已提前加载完成，立即启动
+if (window.THREE) {
+  window.__startSlackingGame();
+}
+</script>
+</body>
+</html>
