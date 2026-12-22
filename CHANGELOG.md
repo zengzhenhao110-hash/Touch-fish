@@ -21,7 +21,7 @@
 - **UI、存档、排行榜与 750×1000 战绩海报**：
   - 实时 3D 场景作为主菜单背景，半透明毛玻璃 HUD，`localStorage` 关卡星级与本地排行榜（内置 7 名 NPC），结算页一键生成并下载含实时 3D 截图的 750×1000 竖版战绩海报。
 - **原生 Web Audio 魔性音效合成器**：摸鱼噗叽声、鱼干叮当声、键盘敲击、哈基米哈气白噪音、老吴怪叫、预警警报与胜负音效。
-- **项目文档**：新增 `README.md` 与 `CHANGELOG.md`。
+- **项目文档**：新增 `README.md` 与 `CHANGELOG.md`，并关联 GitHub 仓库 `zengzhenhao110-hash/Touch-fish` 与 GitHub Pages 预览地址。
 
 ### 关键代码位置与微调参数说明（`slacking-3d.html`）
 - **核心数值平衡（工资/班味/怀疑/曝光/雾效）**：`CONFIG` 对象（`slacking-3d.html` L1059–L1077）

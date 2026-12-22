@@ -55,11 +55,13 @@
 
 ## 🌐 在线预览说明（GitHub Pages）
 
-推送本仓库至 GitHub 后，可按以下步骤免费开启在线试玩链接：
+本仓库地址：`https://github.com/zengzhenhao110-hash/Touch-fish`
+
+按以下步骤开启免费在线试玩链接：
 1. 进入 GitHub 仓库的 **Settings → Pages**。
 2. 在 **Build and deployment → Source** 选择 **Deploy from a branch**，分支选 `main`，目录选 `/ (root)` 并保存。
 3. 等待约 1 分钟后，即可通过以下地址在 PC 或手机端直接游玩：
-   `https://<你的GitHub用户名>.github.io/<仓库名>/slacking-3d.html`
+   `https://zengzhenhao110-hash.github.io/Touch-fish/slacking-3d.html`
 
 ---
 
