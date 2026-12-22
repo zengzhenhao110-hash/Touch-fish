@@ -1,6 +1,29 @@
 # 更新日志（CHANGELOG）
 
-记录《打工人摸鱼大作战 3D》每次代码迭代的新增、优化、修复内容与关键代码位置。
+记录《打工人摸鱼大作战》网页 3D 版与微信小游戏版每次代码迭代的新增、优化、修复内容与关键代码位置。
+
+---
+
+## v4.1.0（2026-12-22）— 微信小游戏完整移植版 & 提审交付包
+
+### 新增
+- **标准微信小游戏工程（`wechat-minigame/`）与极简导入包（`wechat-minigame-moyu.zip`，111 KB）**：
+  - 零 DOM、零外部依赖、零服务器，纯 Canvas 2D + 微信原生 API 实现；竖屏锁定（`deviceOrientation: "portrait"`），自动适配刘海屏与微信右上角胶囊安全区（`wx.getSystemInfoSync` + `wx.getMenuButtonBoundingClientRect`）。
+  - 严格使用提审安全合规命名：**工位 / 同事（好感+咳嗽免抓1次）/ 茶水间（八卦卡+路线透视）/ 休息区（口袋现金回工位存入，被抓清零）**，全程不含敏感违禁词。
+  - 完整移植 6 关递进（周一淡淡的死感 → 周末加班地狱）、老板四态 AI（背对/预警/假动作/盯人）与后半局学习反制、被抓 3 次结束、三条核心数值（老板怀疑值/班味浓度/工作进度）、7 种抽象事件（弹幕刷屏/操作反转/假结局/老板分身/时间倒流/哈基米大军/今日规则）、肉鸽构筑三选一（12 张）、今日 3 任务、同事好感对话、最后 10 秒追长腿工牌、结算留名排行榜（`wx.showKeyboard` + `wx.setStorageSync`）与微信转发分享（`wx.showShareMenu` + `wx.shareAppMessage`）。
+- **全套提审材料与小白指南（`wechat-review-pack/`）**：
+  - 生成原创 `512×512` 游戏图标 `icon-512.png`（同时内置于 `wechat-minigame/images/icon-512.png`）。
+  - 输出 `提审材料包.md`（短/长版简介、与代码 API 完全一致的《用户隐私保护指引》草稿、签字日期留空的《游戏自审自查报告》草稿、5 张提审截图清单）。
+  - 输出 `小白上线操作指南.md`（安装开发者工具 → 导入 → 替换 AppID → 预览真机测 → 上传 → 免费备案 → 提审上线，所有英文按钮附中文翻译）。
+- **自动化验证**：完成全工程 JS 语法检查、JSON 校验、零 DOM/违禁词扫描，以及模拟一整局（胜利下班 + 被抓 3 次失败 + 存档重载 + 分享调用）的 Node 无头测试。
+
+### 关键代码位置（`wechat-minigame/`）
+- **正式 AppID 替换行**：`wechat-minigame/project.config.json` 第 37 行（`"appid": "YOUR_APPID_HERE"`）
+- **游戏入口与安全区/触控/键盘/分享绑定**：`wechat-minigame/game.js`
+- **6 关、4 安全区域、12 肉鸽卡、8 八卦卡、对话、任务配置**：`wechat-minigame/src/config.js`
+- **核心玩法状态机与老板四态学习 AI**：`wechat-minigame/src/engine.js`
+- **纯 Canvas 2D 画面与竖屏安全区 UI 渲染**：`wechat-minigame/src/renderer.js`
+- **微信本地缓存存档与排行榜**：`wechat-minigame/src/storage.js`
 
 ---
 

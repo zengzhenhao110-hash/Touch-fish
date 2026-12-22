@@ -42,11 +42,26 @@
 
 ---
 
+## 📱 微信小游戏移植版（零依赖 · 111KB 极简包体）
+
+除网页 3D 版外，本仓库现已提供**可直接导入微信开发者工具的纯 Canvas 2D 微信小游戏工程**与**全套提审材料包**：
+
+- **可直接导入的压缩包**：`wechat-minigame-moyu.zip`（约 **111 KB**，远低于微信 4MB 主包限制）
+- **工程源码目录**：`wechat-minigame/`（含 `game.js`、`game.json`、`project.config.json`、`src/`、`images/icon-512.png`）
+- **核心特性**：零 DOM、零外部依赖、纯 Canvas 2D + 微信原生 API（`wx.createCanvas` / `wx.onTouchStart` / `wx.setStorageSync` / `wx.shareAppMessage` / 刘海屏与胶囊安全区自适应），严格采用提审合规命名（**工位 / 同事 / 茶水间 / 休息区**），完整保留 6 关递进、老板四态巡逻与学习、被抓 3 次结束、三条核心数值、7 种抽象事件、肉鸽三选一、八卦卡、好感对话、最后 10 秒追长腿工牌、结算留名排行榜与分享。
+- **AppID 替换位置**：打开 `wechat-minigame/project.config.json` 第 **37 行**，将 `"YOUR_APPID_HERE"` 替换为你的正式 AppID。
+- **提审材料包与小白教程**：详见 `wechat-review-pack/提审材料包.md`、`wechat-review-pack/小白上线操作指南.md` 与 `wechat-review-pack/icon-512.png`。
+
+---
+
 ## 📁 项目文件说明
 
-| 文件 | 说明 |
+| 文件 / 目录 | 说明 |
 | :--- | :--- |
-| `slacking-3d.html` | 完整单文件 3D 游戏 v4.0（9 大融合玩法 + 4 大圣地 + 6 套光影房间 + Web Audio + 750×1000 海报） |
+| `slacking-3d.html` | 网页版完整单文件 3D 游戏 v4.0（Three.js + Web Audio + 750×1000 海报） |
+| `wechat-minigame/` | 微信小游戏工程源码（纯 Canvas 2D + `wx` 原生 API，竖屏刘海屏适配） |
+| `wechat-minigame-moyu.zip` | 微信小游戏极简导入压缩包（111 KB，解压即可导入微信开发者工具） |
+| `wechat-review-pack/` | 提审材料包（短/长简介、`512×512` 图标、隐私指引草稿、自审报告草稿、截图清单、小白上线指南） |
 | `v4.0 全球玩法融合版.md` | v4.0 全球玩法融合版策划文档 |
 | `打工人摸鱼大作战-3d版v3职场大世界升级提示词.md` | v3.0 职场大世界版策划文档 |
 | `打工人摸鱼大作战-3d版antigravity实现指南与提示词.md` | v0.1 初版架构与策划文档 |
