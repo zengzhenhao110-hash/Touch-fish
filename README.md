@@ -1,4 +1,5 @@
 # 🐟 打工人摸鱼大作战 3D（抽象微缩工位版）
+想直接玩点击网址：https://zengzhenhao110-hash.github.io/Touch-fish/slacking-3d.html
 
 一款基于 **Three.js（r160）** 打造的**单文件、零外部资源、盲盒微缩景观质感**的 3D 职场抽象摸鱼小游戏。  
 所有 3D 角色与场景均采用程序化几何体拼接，所有屏幕/表格/大饼/二维码均由离屏 `<canvas>` 动态生成，所有魔性音效均由原生 Web Audio API 实时合成——**双击 `slacking-3d.html` 即可开箱即玩**。
